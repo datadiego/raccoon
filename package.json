@@ -1,0 +1,14 @@
+{
+  "name": "raccoon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "db:init": "bun run db/init.ts"
+  },
+  "dependencies": {
+    "hono": "^4.0.0"
+  }
+}
