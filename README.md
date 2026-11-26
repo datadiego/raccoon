@@ -6,7 +6,7 @@ válidos en SQLite.
 
 ## Uso
 
-Necesitas Bun y el binario `resolvalid` en el `PATH`.
+Necesitas Bun y los binarios en el `PATH`. En Fedora: `bash install/fedora.sh`.
 
 ```sh
 bun install
@@ -31,7 +31,7 @@ servidor si el archivo no existe (también se puede ejecutar con `bun run db:ini
 ## Estructura (MVC)
 
 - `db/`: esquema SQL e inicialización de la base.
-- `src/models/`: persistencia en SQLite y lógica de validación con `resolvalid`.
+- `src/models/`: persistencia en SQLite y lógica de los módulos de escaneo.
 - `src/views/`: HTML y estilos.
 - `src/controllers/`: manejo de peticiones y respuestas.
 - `src/index.ts`: enrutador con Hono.
@@ -42,3 +42,37 @@ servidor si el archivo no existe (también se puede ejecutar con `bun run db:ini
 - `POST /api/resolvers/validate` con `{ "url": "..." }`: valida y guarda.
 - `GET /api/resolvers`: lista los resolvers guardados.
 - `DELETE /api/resolvers`: vacía la lista.
+- `POST /api/scan` con `{ "target": "target.com", "modules": ["shuffledns"] }`: lanza los
+  módulos seleccionados (`shuffledns`, `analyticsrelationships` y `cero`).
+- `GET /api/scans`: devuelve los escaneos guardados con sus resultados.
+
+## Scan
+
+En `/scan` hay un input de dominio arriba, un botón **Scan** y los módulos con checkbox.
+El módulo `shuffledns` ejecuta:
+
+```sh
+shuffledns -mode bruteforce -d <target> -w wordlist.txt -r <resolvers de SQLite> -silent
+```
+
+El módulo `analyticsrelationships` ejecuta:
+
+```sh
+analyticsrelationships --url https://<target> --chain-mode
+```
+
+El módulo `cero` ejecuta:
+
+```sh
+cero -d <target>
+```
+
+La salida de cada módulo se muestra en la página, se guarda en
+`data/<modulo>-output.txt` y cada escaneo se registra en la tabla `scans` de SQLite con su
+target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
+(`shuffledns` → subdominios, `analyticsrelationships` y `cero` → dominios) y se guarda en
+`scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
+`domain` o `subdomain`. En `/resultados` aparece una lista con target y hora; al pulsar
+sobre uno se despliegan los resultados en bloques separados con título por tipo.
+La wordlist por defecto es `wordlist.txt` (editable). Requiere `shuffledns`, `massdns`,
+`analyticsrelationships` y `cero`.

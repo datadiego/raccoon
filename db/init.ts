@@ -4,10 +4,8 @@ const dataDir = `${import.meta.dir}/../data`;
 export const databasePath = `${dataDir}/raccoon.sqlite`;
 const schemaPath = `${import.meta.dir}/schema.sql`;
 
-/** Crea la base desde schema.sql solo cuando todavía no existe. */
+/** Crea la base si no existe y aplica el esquema (idempotente) al arrancar. */
 export async function initializeDatabase(): Promise<void> {
-  if (Bun.file(databasePath).size > 0) return;
-
   Bun.spawnSync({ cmd: ["mkdir", "-p", dataDir], stdout: "ignore", stderr: "ignore" });
 
   const schema = await Bun.file(schemaPath).text();

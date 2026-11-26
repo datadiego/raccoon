@@ -20,6 +20,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 - API con Hono. Base de datos SQLite. Frontend HTML minimalista con CSS y JS vanilla
   incluidos; sin frameworks ni dependencias de frontend.
 - Textos de interfaz y mensajes de error en español.
+- Estilo visual inspirado en `~/Documentos/nmap-atlas`: paleta Gruvbox, Inter/DM Mono,
+  cabecera con marca, tabs subrayadas y paneles con borde suave.
 
 ### Estructura (MVC)
 - `db/schema.sql`: única fuente de verdad de las tablas. Todo cambio de esquema se hace
@@ -45,4 +47,27 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Validar con `resolvalid -u <url> -o <archivo temporal> -to 5s`; aceptar IPv4 e IPv6;
   borrar el archivo temporal siempre.
 - La lista de servidores válidos muestra solo la IP; el botón de vaciar va encima de la lista.
+
+### Scan
+- Los módulos se activan con checkbox; el input del target y el botón de Scan van arriba.
+- `src/models/scan.ts` prepara los resolvers desde SQLite, ejecuta `shuffledns` con
+  `Bun.spawn` (sin shell) y guarda la salida en `data/scan-output.txt`.
+- `wordlist.txt` en la raíz es la wordlist por defecto; se puede editar.
+- Cada escaneo se guarda en la tabla `scans` (target, módulo, tipo de resultado del módulo
+  en `module_type` y fecha).
+- `src/models/scan.ts` define `scanModules` con el tipo de resultado de cada módulo:
+  `shuffledns` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`.
+- `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
+  descarta wildcards, IPs y dominios inválidos.
+- Los hallazgos van en `scan_results`, clasificados en `domain` o `subdomain` según su
+  relación con el target (`src/models/classify.ts`).
+- `/resultados` lista los escaneos con target y hora; al hacer clic se despliegan los
+  resultados mediante `<details>`, en contenedores separados con título por tipo.
+- Los módulos se agrupan en dos secciones en `/scan` (Subdominios y Dominios), cada una con
+  un botón **Seleccionar todos** junto a su título; el botón global se llama **Escaneo completo**.
+- Los botones de selección son switches: si ya están todos marcados, otra pulsación los
+  desmarca; el estado se refleja con la clase `active` y se sincroniza con los checkboxes.
+- `analyticsrelationships` usa `--url https://<target> --chain-mode` y filtra avisos/ANSI.
+- Los binarios se instalan desde `install/fedora.sh` con Go (`resolvalid`, `shuffledns`,
+  `analyticsrelationships`, `cero`) y make (`massdns`).
 
