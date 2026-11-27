@@ -1,9 +1,9 @@
 import type { Context } from "hono";
-import { saveScan } from "../models/db";
+import { startScan } from "../models/runner";
 import { parseTarget, scanModules, ScanError } from "../models/scan";
 
 export async function scan(c: Context) {
-  let body: { target?: unknown; modules?: unknown };
+  let body: { target?: unknown; modules?: unknown; groupId?: unknown };
   try {
     body = await c.req.json();
   } catch {
@@ -24,23 +24,14 @@ export async function scan(c: Context) {
 
   try {
     const target = parseTarget(body.target);
-    const scans = [];
+    const groupId =
+      typeof body.groupId === "string" && body.groupId.trim()
+        ? body.groupId.trim()
+        : `scan-${crypto.randomUUID()}`;
 
-    for (const module of selected) {
-      const definition = scanModules[module];
-      const findings = await definition.run(target);
-      scans.push(saveScan(target, module, definition.resultType, findings));
-    }
+    startScan(groupId, target, selected);
 
-    return c.json({
-      ok: true,
-      target,
-      scans,
-      count: scans.reduce(
-        (total, item) => total + item.results.domain.length + item.results.subdomain.length,
-        0
-      ),
-    });
+    return c.json({ ok: true, groupId, target, modules: selected });
   } catch (error) {
     if (error instanceof ScanError) {
       return c.json({ error: error.message }, 400);

@@ -45,19 +45,62 @@ export function clearResolvers(): void {
   deleteResolvers.run();
 }
 
+const selectSubdomains = db.prepare(`
+  SELECT DISTINCT r.value
+  FROM scan_results r
+  JOIN scans s ON s.id = r.scan_id
+  WHERE s.target = ? AND r.type = 'subdomain'
+  ORDER BY r.value
+`);
+
+/** Subdominios ya guardados para un objetivo, usados como semilla de permutaciones. */
+export function getSubdomains(target: string): string[] {
+  return (selectSubdomains.all(target) as { value: string }[]).map((row) => row.value);
+}
+
 export type ResultType = "domain" | "subdomain";
 export type GroupedResults = Record<ResultType, string[]>;
+export type RunStatus = "running" | "done" | "error";
+
+/** Estado de un lanzamiento en segundo plano, creado antes de que acabe el primer módulo. */
+export type ScanRun = {
+  id: string;
+  target: string;
+  modules: string[];
+  status: RunStatus;
+  current_module: string;
+  error: string;
+  duration_ms: number;
+  created_at: string;
+  finished_at: string | null;
+};
 
 export type Scan = {
   id: number;
   target: string;
   module: string;
   module_type: ResultType | "";
+  scan_group_id: string;
+  duration_ms: number;
   created_at: string;
   results: GroupedResults;
 };
 
+/** Un escaneo completo: todos los módulos lanzados juntos con su informe total. */
+export type ScanGroup = {
+  id: string;
+  target: string;
+  created_at: string;
+  duration_ms: number;
+  status: RunStatus;
+  current_module: string;
+  error: string;
+  modules: string[];
+  results: GroupedResults;
+};
+
 type ScanRow = Omit<Scan, "results">;
+type RunRow = Omit<ScanRun, "modules"> & { modules: string };
 
 type ResultRow = { type: ResultType; value: string };
 
@@ -72,22 +115,60 @@ if (!scanColumns.some((column) => column.name === "module_type")) {
     END
   `);
 }
+if (!scanColumns.some((column) => column.name === "scan_group_id")) {
+  db.exec("ALTER TABLE scans ADD COLUMN scan_group_id TEXT NOT NULL DEFAULT ''");
+  // Los escaneos anteriores no tenían grupo: cada uno sigue siendo un informe independiente.
+  db.exec("UPDATE scans SET scan_group_id = 'legacy-' || id WHERE scan_group_id = ''");
+}
+if (!scanColumns.some((column) => column.name === "duration_ms")) {
+  // Los informes antiguos no midieron su duración: queda a 0 y se muestra como desconocida.
+  db.exec("ALTER TABLE scans ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0");
+}
 
 const insertScan = db.prepare(
-  "INSERT INTO scans (target, module, module_type, results) VALUES (?, ?, ?, '[]')"
+  "INSERT INTO scans (target, module, module_type, scan_group_id, duration_ms, results) VALUES (?, ?, ?, ?, ?, '[]')"
 );
 const insertScanResult = db.prepare(
   "INSERT OR IGNORE INTO scan_results (scan_id, type, value) VALUES (?, ?, ?)"
 );
 const selectScans = db.prepare(
-  "SELECT id, target, module, module_type, created_at FROM scans ORDER BY id DESC"
+  "SELECT id, target, module, module_type, scan_group_id, duration_ms, created_at FROM scans ORDER BY id DESC"
+);
+const selectScansAsc = db.prepare(
+  "SELECT id, target, module, module_type, scan_group_id, duration_ms, created_at FROM scans ORDER BY id ASC"
 );
 const selectScan = db.prepare(
-  "SELECT id, target, module, module_type, created_at FROM scans WHERE id = ?"
+  "SELECT id, target, module, module_type, scan_group_id, duration_ms, created_at FROM scans WHERE id = ?"
 );
 const selectResults = db.prepare(
   "SELECT type, value FROM scan_results WHERE scan_id = ? ORDER BY id"
 );
+const deleteScanResults = db.prepare("DELETE FROM scan_results WHERE scan_id = ?");
+const deleteScanRow = db.prepare("DELETE FROM scans WHERE id = ?");
+const selectScanIdsByGroup = db.prepare("SELECT id FROM scans WHERE scan_group_id = ?");
+const deleteAllScanResults = db.prepare("DELETE FROM scan_results");
+const deleteAllScanRows = db.prepare("DELETE FROM scans");
+
+const selectRuns = db.prepare(
+  "SELECT id, target, modules, status, current_module, error, duration_ms, created_at, finished_at FROM scan_runs ORDER BY rowid ASC"
+);
+const selectRun = db.prepare(
+  "SELECT id, target, modules, status, current_module, error, duration_ms, created_at, finished_at FROM scan_runs WHERE id = ?"
+);
+const selectScansByGroup = db.prepare(
+  "SELECT id, target, module, module_type, scan_group_id, duration_ms, created_at FROM scans WHERE scan_group_id = ? ORDER BY id ASC"
+);
+const insertRun = db.prepare(
+  "INSERT INTO scan_runs (id, target, modules) VALUES (?, ?, ?)"
+);
+const setRunCurrent = db.prepare("UPDATE scan_runs SET current_module = ? WHERE id = ?");
+const finishRunRow = db.prepare(`
+  UPDATE scan_runs
+  SET status = ?, current_module = '', error = ?, duration_ms = ?, finished_at = CURRENT_TIMESTAMP
+  WHERE id = ?
+`);
+const deleteRunRow = db.prepare("DELETE FROM scan_runs WHERE id = ?");
+const deleteAllRunRows = db.prepare("DELETE FROM scan_runs");
 
 function groupedResults(scanId: number): GroupedResults {
   const rows = selectResults.all(scanId) as ResultRow[];
@@ -100,13 +181,48 @@ function toScan(row: ScanRow): Scan {
   return { ...row, results: groupedResults(row.id) };
 }
 
+function toRun(row: RunRow): ScanRun {
+  return { ...row, modules: JSON.parse(row.modules) as string[] };
+}
+
+/** Crea el informe antes de ejecutar nada para que aparezca como «En curso». */
+export function createRun(id: string, target: string, modules: string[]): ScanRun {
+  insertRun.run(id, target, JSON.stringify(modules));
+  return getRun(id)!;
+}
+
+export function getRun(id: string): ScanRun | null {
+  const row = selectRun.get(id) as RunRow | undefined;
+  return row ? toRun(row) : null;
+}
+
+export function markRunModule(id: string, module: string): void {
+  setRunCurrent.run(module, id);
+}
+
+export function completeRun(
+  id: string,
+  status: "done" | "error",
+  durationMs: number,
+  error = ""
+): void {
+  finishRunRow.run(status, error, durationMs, id);
+}
+
+export function getScansByGroup(id: string): Scan[] {
+  return (selectScansByGroup.all(id) as ScanRow[]).map(toScan);
+}
+
 export function saveScan(
   target: string,
   module: string,
   moduleType: ResultType,
-  results: string[]
+  results: string[],
+  groupId?: string,
+  durationMs = 0
 ): Scan {
-  const id = Number(insertScan.run(target, module, moduleType).lastInsertRowid);
+  const group = groupId?.trim() || `scan-${crypto.randomUUID()}`;
+  const id = Number(insertScan.run(target, module, moduleType, group, durationMs).lastInsertRowid);
 
   const storeResults = db.transaction(() => {
     for (const value of results) {
@@ -121,6 +237,94 @@ export function saveScan(
 
 export function getScans(): Scan[] {
   return (selectScans.all() as ScanRow[]).map(toScan);
+}
+
+/** Agrupa los módulos de cada lanzamiento en un único informe con resultados únicos. */
+export function getScanGroups(): ScanGroup[] {
+  const groups = new Map<string, ScanGroup>();
+  const fromRun = new Set<string>();
+  const seen = new Map<string, Record<ResultType, Set<string>>>();
+
+  // Los lanzamientos en curso ya tienen fila propia, aunque no haya terminado ningún módulo.
+  for (const run of selectRuns.all() as RunRow[]) {
+    const data = toRun(run);
+    groups.set(data.id, {
+      id: data.id,
+      target: data.target,
+      created_at: data.created_at,
+      duration_ms: data.duration_ms,
+      status: data.status,
+      current_module: data.current_module,
+      error: data.error,
+      modules: [...data.modules],
+      results: { domain: [], subdomain: [] },
+    });
+    fromRun.add(data.id);
+  }
+
+  for (const row of selectScansAsc.all() as ScanRow[]) {
+    const id = row.scan_group_id || String(row.id);
+    let group = groups.get(id);
+    if (!group) {
+      group = {
+        id,
+        target: row.target,
+        created_at: row.created_at,
+        duration_ms: 0,
+        status: "done",
+        current_module: "",
+        error: "",
+        modules: [],
+        results: { domain: [], subdomain: [] },
+      };
+      groups.set(id, group);
+    }
+
+    if (!fromRun.has(id)) group.duration_ms += row.duration_ms || 0;
+    if (!group.modules.includes(row.module)) group.modules.push(row.module);
+
+    let types = seen.get(id);
+    if (!types) {
+      types = { domain: new Set<string>(), subdomain: new Set<string>() };
+      seen.set(id, types);
+    }
+    const results = groupedResults(row.id);
+    for (const type of ["domain", "subdomain"] as ResultType[]) {
+      for (const value of results[type]) {
+        if (types[type].has(value)) continue;
+        types[type].add(value);
+        group.results[type].push(value);
+      }
+    }
+  }
+
+  return [...groups.values()].reverse();
+}
+
+/** Borra un informe (por id de grupo) o un escaneo antiguo (por id numérico). */
+export function deleteScan(id: string | number): boolean {
+  return db.transaction(() => {
+    const key = String(id);
+    const ids = /^\d+$/.test(key)
+      ? [Number(key)]
+      : (selectScanIdsByGroup.all(key) as { id: number }[]).map((row) => row.id);
+    if (ids.length === 0) return false;
+
+    for (const scanId of ids) deleteScanResults.run(scanId);
+    for (const scanId of ids) deleteScanRow.run(scanId);
+    if (!/^\d+$/.test(key)) deleteRunRow.run(key);
+    return true;
+  })();
+}
+
+/** Borra todos los escaneos y sus hallazgos. Devuelve cuántos escaneos se borraron. */
+export function clearScans(): number {
+  return db.transaction(() => {
+    const count = deleteAllScanRows.run().changes;
+    deleteAllScanResults.run();
+    deleteAllRunRows.run();
+    return count;
+  })();
 }
 
 // Pasa los resultados antiguos guardados como JSON a la tabla clasificada.

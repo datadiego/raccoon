@@ -1,5 +1,5 @@
 import type { ResultType } from "./classify";
-import { getResolvers } from "./db";
+import { getResolvers, getSubdomains } from "./db";
 
 const wordlistPath = `${import.meta.dir}/../../wordlist.txt`;
 
@@ -21,13 +21,16 @@ export function parseTarget(input: unknown): string {
   return target;
 }
 
-async function execute(cmd: string[], label: string): Promise<string> {
+async function execute(cmd: string[], label: string, input?: string): Promise<string> {
   let process;
   try {
-    process = Bun.spawn({ cmd, stdout: "pipe", stderr: "pipe" });
+    process = Bun.spawn({ cmd, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
   } catch {
     throw new Error(`No se encontró el binario ${cmd[0]} (${label}).`);
   }
+
+  if (input !== undefined) process.stdin.write(input);
+  process.stdin.end();
 
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(process.stdout).text(),
@@ -131,6 +134,148 @@ export async function runCero(target: string): Promise<string[]> {
   return results;
 }
 
+/** Crawlea el target con katana y extrae los dominios únicos con unfurl. */
+export async function runKatana(target: string): Promise<string[]> {
+  const rawPath = `${Bun.env.TMPDIR ?? "/tmp"}/raccoon-katana-${crypto.randomUUID()}.txt`;
+
+  try {
+    // Equivale a: echo <target> | katana -silent -jc -o katanaoutput.txt -kf robotstxt,sitemapxml
+    // Katana no acepta la lista separada por comas: repite -kf por cada archivo conocido.
+    await execute(
+      ["katana", "-silent", "-jc", "-o", rawPath, "-kf", "robotstxt", "-kf", "sitemapxml"],
+      "katana",
+      `${target}\n`
+    );
+
+    // Equivale a: cat katanaoutput.txt | unfurl --unique domains
+    const rawFile = Bun.file(rawPath);
+    const crawlOutput = (await rawFile.exists()) ? await rawFile.text() : "";
+    const stdout = await execute(["unfurl", "--unique", "domains"], "unfurl", crawlOutput);
+
+    const results = stdout
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim().toLowerCase())
+      .filter((line) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(line));
+
+    await saveOutput("katana", results);
+    return results;
+  } finally {
+    Bun.spawnSync({ cmd: ["rm", "-f", rawPath], stdout: "ignore", stderr: "ignore" });
+  }
+}
+
+const MAX_ALTERX_PASSES = 5;
+const ALTERX_LIMIT = 1000;
+
+/** Una pasada de la tubería cat subdominios.txt | alterx | dnsx. */
+async function alterxPass(
+  seeds: string[],
+  inputPath: string,
+  resolversPath?: string
+): Promise<string[]> {
+  await Bun.write(inputPath, seeds.join("\n") + "\n");
+
+  const permutations = await execute(
+    ["alterx", "-limit", String(ALTERX_LIMIT)],
+    "alterx",
+    await Bun.file(inputPath).text()
+  );
+  const stdout = await execute(
+    resolversPath ? ["dnsx", "-r", resolversPath] : ["dnsx"],
+    "dnsx",
+    permutations
+  );
+
+  return stdout
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim().toLowerCase())
+    .filter((line) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(line));
+}
+
+/**
+ * Genera permutaciones de los subdominios guardados y repite el proceso usando cada
+ * hallazgo nuevo como semilla, hasta que una pasada no aporta subdominios inéditos.
+ */
+export async function runAlterx(target: string): Promise<string[]> {
+  const subdomains = getSubdomains(target);
+  if (subdomains.length === 0) {
+    throw new ScanError(
+      "No hay subdominios guardados para este objetivo. Ejecuta primero shuffledns."
+    );
+  }
+
+  const known = new Set(subdomains);
+  const discovered = new Set<string>();
+  const tempDir = Bun.env.TMPDIR ?? "/tmp";
+  const id = crypto.randomUUID();
+  const inputPath = `${tempDir}/raccoon-subdominios-${id}.txt`;
+  const resolverAddresses = getResolvers().map((resolver) => resolver.address);
+  const resolversPath = resolverAddresses.length
+    ? `${tempDir}/raccoon-resolvers-${id}.txt`
+    : undefined;
+
+  try {
+    if (resolversPath) {
+      await Bun.write(resolversPath, resolverAddresses.join("\n") + "\n");
+    }
+
+    for (let pass = 0; pass < MAX_ALTERX_PASSES; pass++) {
+      const results = await alterxPass([...known], inputPath, resolversPath);
+      let foundNew = false;
+
+      for (const value of results) {
+        discovered.add(value);
+        if (!known.has(value)) {
+          known.add(value);
+          foundNew = true;
+        }
+      }
+
+      if (!foundNew) break;
+    }
+
+    const results = [...discovered];
+    await saveOutput("alterx", results);
+    return results;
+  } finally {
+    Bun.spawnSync({
+      cmd: ["rm", "-f", inputPath, ...(resolversPath ? [resolversPath] : [])],
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+  }
+}
+
+/**
+ * Enumera subdominios en cuatro fuentes de Certificate Transparency con crt.sh y
+ * filtra los que responden con httpx (equivalente a: crt.sh -d <target> -q | httpx -silent).
+ */
+export async function runCrtSh(target: string): Promise<string[]> {
+  const subdomains = await execute(["crt.sh", "-d", target, "-q"], "crt.sh");
+  if (!subdomains.trim()) {
+    await saveOutput("crtsh", []);
+    return [];
+  }
+
+  const stdout = await execute(["httpx", "-silent"], "httpx", subdomains);
+  const results = stdout
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
+    .map((line) => {
+      try {
+        return new URL(line.includes("://") ? line : "http://" + line).hostname;
+      } catch {
+        return "";
+      }
+    })
+    .map((host) => host.toLowerCase())
+    .filter((host) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host));
+
+  const unique = [...new Set(results)];
+  await saveOutput("crtsh", unique);
+  return unique;
+}
+
 /** Módulos disponibles y tipo de resultado que produce cada uno. */
 export const scanModules: Record<
   string,
@@ -139,4 +284,7 @@ export const scanModules: Record<
   shuffledns: { resultType: "subdomain", run: runShuffleDns },
   analyticsrelationships: { resultType: "domain", run: runAnalyticsRelationships },
   cero: { resultType: "domain", run: runCero },
+  katana: { resultType: "domain", run: runKatana },
+  alterx: { resultType: "subdomain", run: runAlterx },
+  crtsh: { resultType: "subdomain", run: runCrtSh },
 };

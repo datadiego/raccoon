@@ -4,6 +4,18 @@ go install github.com/glebarez/cero@latest
 
 go install -v github.com/projectdiscovery/shuffledns/cmd/shuffledns@latest
 
+go install github.com/projectdiscovery/katana/cmd/katana@latest
+
+go install github.com/tomnomnom/unfurl@latest
+
+go install github.com/projectdiscovery/alterx/cmd/alterx@latest
+
+go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest
+
+go install github.com/projectdiscovery/httpx/cmd/httpx@latest
+
+go install github.com/az7rb/crt.sh/v3@latest
+
 git clone --depth 1 https://github.com/blechschmidt/massdns.git /tmp/massdns && make -C /tmp/massdns && install -m 755 /tmp/massdns/bin/massdns ~/go/bin/massdns
 
 git clone https://github.com/Josue87/AnalyticsRelationships.git

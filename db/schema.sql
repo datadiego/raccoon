@@ -12,8 +12,22 @@ CREATE TABLE IF NOT EXISTS scans (
   target TEXT NOT NULL,
   module TEXT NOT NULL,
   module_type TEXT NOT NULL DEFAULT '',
+  scan_group_id TEXT NOT NULL DEFAULT '',
+  duration_ms INTEGER NOT NULL DEFAULT 0,
   results TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS scan_runs (
+  id TEXT PRIMARY KEY,
+  target TEXT NOT NULL,
+  modules TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'running',
+  current_module TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL DEFAULT '',
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS scan_results (
