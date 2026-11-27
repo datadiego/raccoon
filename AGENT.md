@@ -57,7 +57,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   en `module_type` y fecha).
 - `src/models/scan.ts` define `scanModules` con el tipo de resultado de cada módulo:
   `shuffledns` → `subdomain`, `alterx` → `subdomain`, `crtsh` → `subdomain`,
-  `analyticsrelationships` → `domain`, `cero` → `domain`, `katana` → `domain`.
+  `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
+  `katana` → `domain`.
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
@@ -75,6 +76,10 @@ Los servidores dns validos deben almacenarse en sqlite.
   llama `crt.sh`; `-q` da salida limpia para poder tuberla. `httpx` devuelve URLs y el módulo
   extrae el hostname con `new URL`, deduplica y filtra con la misma expresión de los demás
   módulos. Guarda la salida en `data/crtsh-output.txt`.
+- `ctfr` ejecuta `ctfr -d <target>` (script Python de `UnaPibaGeek/ctfr` instalado como
+  ejecutable en `~/go/bin/ctfr`). El script imprime una cabecera ASCII y líneas
+  `[-] <subdominio>`; el módulo filtra esas líneas, quita el prefijo `*.`, deduplica y guarda
+  en `data/ctfr-output.txt`. Consulta solo crt.sh, sin wordlist ni fuerza bruta.
 - En `/scan`, el módulo `alterx` se reordena al final de la cola aunque esté marcado antes
   que otros, para que parta de todos los subdominios disponibles.
 - Los hallazgos van en `scan_results`, clasificados en `domain` o `subdomain` según su
@@ -116,7 +121,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   un botón **Seleccionar todos** junto a su título; el botón global se llama **Escaneo completo**.
 - Cada `<label class="check">` lleva `data-doc` con una descripción en español tomada de los
   repositorios originales (ProjectDiscovery para shuffledns/alterx/dnsx/katana/httpx, az7rb
-  para crt.sh, Josue87 para analyticsrelationships y glebarez para cero). El script crea un
+  para crt.sh, UnaPibaGeek para ctfr, Josue87 para analyticsrelationships y glebarez para
+  cero). El script crea un
   tooltip flotante que se
   muestra con `mouseenter`/`focus` y se oculta con `mouseleave`/`blur`; también sigue al ratón
   con `mousemove`. Estilo: `.module-tooltip`, inspirado en el tooltip de nmap-atlas.
@@ -126,8 +132,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   `rápido` → `--speed-fast` (#8ec07c), `normal` → `--speed-normal` (#d3869b),
   `lento` → `--speed-slow` (#fabd2f), `extremadamente lento` → `--speed-very-slow` (#fb4934)
   y `varía dependiendo del sitio` → `--speed-varies` (#83a598).
-- Clasificación: `cero` y `analyticsrelationships` rápidos (consultas <1-1 s), `shuffledns`
-  normal (fuerza bruta DNS sobre una wordlist pequeña), `katana` extremadamente lento
+- Clasificación: `cero` y `analyticsrelationships` rápidos (consultas <1-1 s), `shuffledns` y
+  `ctfr` normales (fuerza bruta DNS sobre una wordlist pequeña y consulta a crt.sh),
+  `katana` extremadamente lento
   (crawling, 12-15 s observados); `alterx + dnsx` varía según los subdominios semilla
   (hasta 5 pasadas iterativas con `alterx` y `dnsx`) y `crt.sh + httpx` varía según cuántos
   hosts haya que probar. La categoría `lento` sigue disponible
@@ -137,5 +144,6 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `analyticsrelationships` usa `--url https://<target> --chain-mode` y filtra avisos/ANSI.
 - Los binarios se instalan desde `install/fedora.sh` con Go (`resolvalid`, `shuffledns`,
   `analyticsrelationships`, `cero`, `katana`, `unfurl`, `alterx`, `dnsx`, `httpx` y
-  `crt.sh` v3) y make (`massdns`).
+  `crt.sh` v3), Python 3 con `requests` (`ctfr`, instalado como ejecutable) y make
+  (`massdns`).
 

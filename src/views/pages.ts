@@ -553,6 +553,7 @@ export function scanPage(): string {
       <label class="check" data-doc="Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados." data-speed="normal"><input type="checkbox" name="module" value="shuffledns"> shuffledns</label>
       <label class="check" data-doc="Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos." data-speed="varía dependiendo del sitio"><input type="checkbox" name="module" value="alterx"> alterx + dnsx</label>
       <label class="check" data-doc="Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden." data-speed="varía dependiendo del sitio"><input type="checkbox" name="module" value="crtsh"> crt.sh + httpx</label>
+      <label class="check" data-doc="Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta." data-speed="normal"><input type="checkbox" name="module" value="ctfr"> ctfr</label>
     </div>
     <div class="module-group" data-module-section>
       <div class="module-group-head">

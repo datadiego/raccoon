@@ -16,6 +16,8 @@ go install github.com/projectdiscovery/httpx/cmd/httpx@latest
 
 go install github.com/az7rb/crt.sh/v3@latest
 
+git clone --depth 1 https://github.com/UnaPibaGeek/ctfr.git /tmp/ctfr && python3 -m pip install --user -r /tmp/ctfr/requirements.txt && install -m 755 /tmp/ctfr/ctfr.py ~/go/bin/ctfr
+
 git clone --depth 1 https://github.com/blechschmidt/massdns.git /tmp/massdns && make -C /tmp/massdns && install -m 755 /tmp/massdns/bin/massdns ~/go/bin/massdns
 
 git clone https://github.com/Josue87/AnalyticsRelationships.git

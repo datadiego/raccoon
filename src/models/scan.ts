@@ -276,6 +276,21 @@ export async function runCrtSh(target: string): Promise<string[]> {
   return unique;
 }
 
+/** Obtiene subdominios HTTPS de los logs de Certificate Transparency con ctfr. */
+export async function runCtfr(target: string): Promise<string[]> {
+  const stdout = await execute(["ctfr", "-d", target], "ctfr");
+  const results = stdout
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
+    .flatMap((line) => line.replace(/^\[-\]\s*/, "").split(/\r?\n/))
+    .map((host) => host.trim().toLowerCase().replace(/^\*\./, ""))
+    .filter((host) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host));
+
+  const unique = [...new Set(results)];
+  await saveOutput("ctfr", unique);
+  return unique;
+}
+
 /** Módulos disponibles y tipo de resultado que produce cada uno. */
 export const scanModules: Record<
   string,
@@ -287,4 +302,5 @@ export const scanModules: Record<
   katana: { resultType: "domain", run: runKatana },
   alterx: { resultType: "subdomain", run: runAlterx },
   crtsh: { resultType: "subdomain", run: runCrtSh },
+  ctfr: { resultType: "subdomain", run: runCtfr },
 };

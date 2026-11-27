@@ -43,7 +43,7 @@ servidor si el archivo no existe (también se puede ejecutar con `bun run db:ini
 - `GET /api/resolvers`: lista los resolvers guardados.
 - `DELETE /api/resolvers`: vacía la lista.
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["shuffledns"] }`: crea el informe
-  y lanza los módulos en segundo plano (`shuffledns`, `alterx`, `crtsh`,
+  y lanza los módulos en segundo plano (`shuffledns`, `alterx`, `crtsh`, `ctfr`,
   `analyticsrelationships`, `cero` y `katana`); responde enseguida con
   `{ "groupId", "target", "modules" }`.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
@@ -60,8 +60,9 @@ Al pasar el ratón (o al enfocar con el teclado) cada módulo muestra una descri
 hace, basada en los repositorios originales de las herramientas, y una indicación de su
 velocidad con un color distinto para cada categoría: **rápido** (verde), **normal** (rosa),
 **lento** (amarillo), **extremadamente lento** (rojo) y **varía dependiendo del sitio** (azul).
-La clasificación actual es: `cero` y `analyticsrelationships` rápidos; `shuffledns` normal
-(fuerza bruta sobre la wordlist, que es editable); `katana` extremadamente lento (crawling); y
+La clasificación actual es: `cero` y `analyticsrelationships` rápidos; `shuffledns` y `ctfr`
+normales (fuerza bruta sobre la wordlist editable y consulta a crt.sh respectivamente);
+`katana` extremadamente lento (crawling); y
 `alterx + dnsx` y `crt.sh + httpx` varían según los subdominios semilla, las pasadas iterativas
 o cuántos hosts haya que probar.
 El módulo `shuffledns` ejecuta:
@@ -116,10 +117,21 @@ La versión instalada es la v3 en Go de `github.com/az7rb/crt.sh` (el binario se
 `crt.sh`); `-q` da salida limpia, sin los mensajes de progreso. `httpx` devuelve URLs y el
 módulo se queda con el hostname, deduplicado.
 
+El módulo `ctfr` usa el script Python de `UnaPibaGeek/ctfr`, que consulta `crt.sh` sin
+wordlist ni fuerza bruta:
+
+```sh
+ctfr -d <target>
+```
+
+El script imprime una cabecera y las líneas `[-] <subdominio>`; el módulo se queda con esos
+valores, quita el prefijo `*.` de los wildcards y deduplica.
+
 La salida de cada módulo se muestra en la página, se guarda en
 `data/<modulo>-output.txt` y cada escaneo se registra en la tabla `scans` de SQLite con su
 target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
-(`shuffledns`, `alterx` y `crtsh` → subdominios, `analyticsrelationships`, `cero` y `katana` → dominios) y se guarda en
+(`shuffledns`, `alterx`, `crtsh` y `ctfr` → subdominios, `analyticsrelationships`, `cero` y
+`katana` → dominios) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
 `domain` o `subdomain`. En `/resultados` aparece una entrada por lanzamiento (target y hora)
 con el informe total de todos sus módulos: `Tiempo total` (suma de lo que tardó cada módulo),
@@ -136,4 +148,5 @@ que se está ejecutando aparece resaltado. Al terminar, el informe deja de estar
 `success.mp3` (servido en `/success.mp3`) y, si se lanzó desde `/scan`, la app va a
 `/resultados?scan=<groupId>` con ese informe abierto y resaltado.
 La wordlist por defecto es `wordlist.txt` (editable). Requiere `shuffledns`, `massdns`,
-`analyticsrelationships`, `cero`, `katana`, `unfurl`, `alterx`, `dnsx`, `crt.sh` y `httpx`.
+`analyticsrelationships`, `cero`, `katana`, `unfurl`, `alterx`, `dnsx`, `crt.sh`, `httpx`,
+`ctfr` y Python 3 con `requests`.
