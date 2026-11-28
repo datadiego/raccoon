@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-sudo apt-get update
-sudo apt-get install -y build-essential curl git make python3 python3-pip python3-venv
+# En Docker se ejecuta como root; en una Ubuntu de escritorio se usa sudo.
+run_sudo() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+run_sudo apt-get update
+run_sudo apt-get install -y build-essential curl git make python3 python3-pip python3-venv
 
 ARCH="$(dpkg --print-architecture)"
 case "$ARCH" in
@@ -18,8 +27,8 @@ esac
 GO_VERSION="$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n 1)"
 GO_TARBALL="${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
 curl -fsSL "https://go.dev/dl/${GO_TARBALL}" -o "/tmp/${GO_TARBALL}"
-sudo rm -rf /usr/local/go
-sudo tar -C /usr/local -xzf "/tmp/${GO_TARBALL}"
+run_sudo rm -rf /usr/local/go
+run_sudo tar -C /usr/local -xzf "/tmp/${GO_TARBALL}"
 rm -f "/tmp/${GO_TARBALL}"
 
 export PATH="/usr/local/go/bin:${HOME}/go/bin:${PATH}"

@@ -15,6 +15,19 @@ bun install
 bun run dev      # o: bun run start
 ```
 
+### Docker
+
+El `Dockerfile` parte de `oven/bun:1.4` y ejecuta `install/ubuntu.sh`, así que la imagen incluye
+Go y todas las herramientas (incluido ReconFTW). Para levantarla:
+
+```sh
+docker compose up -d --build
+```
+
+La app queda en http://localhost:3000. El puerto del host se puede cambiar con `PORT=3001 docker
+compose up -d`. Los volúmenes `raccoon-data` y `reconftw-data` conservan la base SQLite y la salida
+de ReconFTW; `./wordlist.txt` se monta solo de lectura.
+
 Al arrancar se crea el usuario `raccoon` con contraseña `raccoon` si no existe. Las contraseñas
 se guardan hasheadas con Argon2id (`Bun.password.hash`) en la tabla `users` y las sesiones en
 `sessions` (token aleatorio, HttpOnly, `SameSite=Lax`, 7 días). Sin sesión iniciada no se sirve

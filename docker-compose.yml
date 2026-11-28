@@ -1,0 +1,22 @@
+services:
+  raccoon:
+    build: .
+    container_name: raccoon
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: 3000
+    volumes:
+      - raccoon-data:/app/data
+      - reconftw-data:/root/reconftw/Recon
+      - ./wordlist.txt:/app/wordlist.txt:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/login"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  raccoon-data:
+  reconftw-data:

@@ -285,4 +285,17 @@ Los servidores dns validos deben almacenarse en sqlite.
   en `~/go/bin/ctfr` para evitar el error `externally-managed-environment` de pip en Ubuntu
   recientes; todos los clones auxiliares quedan en `~/recon-tools`. `.gitignore` ignora además
   un eventual `install/AnalyticsRelationships/` heredado de versiones anteriores del script.
+  El helper `run_sudo()` hace que el mismo script funcione como usuario normal (usa `sudo`) o como
+  root dentro de Docker (ejecuta directamente).
+
+### Docker
+- `Dockerfile` usa `oven/bun:1.4`, instala todas las herramientas ejecutando `install/ubuntu.sh`
+  antes de copiar el código (para cachear la capa pesada) y arranca con `bun run start`.
+  `ENV PATH` incluye `/usr/local/go/bin` y `/root/go/bin`; `HOME=/root` para que la app encuentre
+  `~/reconftw`.
+- `docker-compose.yml` expone `${PORT:-3000}:3000`, monta `raccoon-data` en `/app/data`,
+  `reconftw-data` en `/root/reconftw/Recon` y `./wordlist.txt` solo de lectura; añade un
+  healthcheck contra `/login`.
+- `.dockerignore` excluye `.git`, `node_modules`, `data`, SQLite, clones auxiliares y documentación
+  para no copiar basura al contexto de build.
 
