@@ -500,6 +500,19 @@ export const scanModules: Record<
   ctfr: { resultType: "subdomain", run: runCtfr },
 };
 
+/** Módulos de reconocimiento vertical; siempre se ejecutan al final de la cola. */
+export const verticalModules = new Set(["dig", "whois"]);
+
+/** Ordena la cola: reconocimiento horizontal primero (alterx el último) y vertical después. */
+export function orderModules(modules: string[]): string[] {
+  const horizontal = modules.filter((module) => !verticalModules.has(module));
+  return [
+    ...horizontal.filter((module) => module !== "alterx"),
+    ...horizontal.filter((module) => module === "alterx"),
+    ...modules.filter((module) => verticalModules.has(module)),
+  ];
+}
+
 /** Binarios que necesita cada módulo; se usa para deshabilitar los no instalados en /scan. */
 export const moduleBinaries: Record<string, string[]> = {
   shuffledns: ["shuffledns", "massdns"],

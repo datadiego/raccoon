@@ -122,7 +122,9 @@ derecha, cruza por el hueco entre filas y entra por la izquierda. Así se aprove
 vertical y el esquema se ve completo sin scroll horizontal (de 4 a 1 columnas según el ancho
 disponible). Durante un lanzamiento el nodo
 activo se resalta y su conector se anima; los ya terminados se marcan en verde. `alterx + dnsx`
-va siempre al final porque parte de los subdominios encontrados por los demás módulos.
+va al final del reconocimiento horizontal porque parte de los subdominios encontrados por los
+demás módulos; el reconocimiento vertical (`dig` y `whois`) se ejecuta después de todo el
+horizontal, tanto en el esquema como en la cola real enviada a `/api/scan`.
 
 El módulo `shuffledns` ejecuta:
 

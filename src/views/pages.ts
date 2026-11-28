@@ -705,10 +705,13 @@ function scanScript(): string {
   function executionOrder() {
     const selected = availableModules(document).filter((checkbox) => checkbox.checked)
       .map((checkbox) => checkbox.value);
-    // alterx+dnsx se ejecuta al final, usando los subdominios que aportan los demás módulos.
+    const vertical = new Set(["dig", "whois"]);
+    const horizontal = selected.filter((module) => !vertical.has(module));
+    // Horizontal primero (alterx+dnsx al final, con todos los subdominios) y vertical después.
     return [
-      ...selected.filter((module) => module !== "alterx"),
-      ...selected.filter((module) => module === "alterx"),
+      ...horizontal.filter((module) => module !== "alterx"),
+      ...horizontal.filter((module) => module === "alterx"),
+      ...selected.filter((module) => vertical.has(module)),
     ];
   }
 

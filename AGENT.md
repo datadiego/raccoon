@@ -135,8 +135,12 @@ Los servidores dns validos deben almacenarse en sqlite.
   ejecutable en `~/go/bin/ctfr`). El script imprime una cabecera ASCII y líneas
   `[-] <subdominio>`; el módulo filtra esas líneas, quita el prefijo `*.`, deduplica y guarda
   en `data/ctfr-output.txt`. Consulta solo crt.sh, sin wordlist ni fuerza bruta.
-- En `/scan`, el módulo `alterx` se reordena al final de la cola aunque esté marcado antes
-  que otros, para que parta de todos los subdominios disponibles.
+- En `/scan`, el módulo `alterx` se reordena al final del reconocimiento horizontal aunque esté
+  marcado antes que otros, para que parta de todos los subdominios disponibles. Los módulos de
+  reconocimiento vertical (`dig` y `whois`) van después de todo el horizontal. El frontend
+  (`executionOrder()`) y el backend (`orderModules()` en `src/models/scan.ts`, aplicada en
+  `controllers/scan.ts` antes de `startScan`) usan la misma preferencia para que el esquema y la
+  cola real coincidan incluso si se envían módulos desordenados a `/api/scan`.
 - `/scan` muestra un panel **Orden de ejecución** con nodos inspirados en el
   `EntityNodeView.tsx`/`styles.css` de nmap-atlas (sin React Flow): superficie con gradiente,
   borde `${surface-3}`, radio 11 px, icono cuadrado de 32 px con badge DM Mono y estados
