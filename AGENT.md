@@ -52,9 +52,14 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Los módulos se activan con checkbox; el input del target y el botón de Scan van arriba.
 - `src/models/scan.ts` prepara los resolvers desde SQLite, ejecuta `shuffledns` con
   `Bun.spawn` (sin shell) y guarda la salida en `data/scan-output.txt`.
-- `execute()` incluye stdout y stderr en los errores (unidos con ` · ` y limpiando ANSI)
-  porque algunos scripts, como `ctfr`, escriben el motivo real en stdout y solo dejan avisos de
-  Python en stderr; elegir solo `stderr` ocultaba mensajes como `[X] Information not available!`.
+- `execute()` incluye stdout y stderr en los errores (unidos con ` · ` y limpiando ANSI) y acepta
+  un `env` opcional fusionado con `Bun.env`. Al resumir el error prefiere las líneas que empiezan
+  por `[X]`/`[!]`; así se ve `[X] Information not available!` en lugar de la cabecera ASCII de
+  `ctfr` y sus avisos. Elegir solo `stderr` ocultaba ese mensaje, que va en stdout.
+- `ctfr` se ejecuta con `PYTHONWARNINGS=ignore` para silenciar los `SyntaxWarning` y
+  `DeprecationWarning` de Python 3.14. Cuando crt.sh responde que no hay información
+  (`Information not available!`, típico 429/502), `runCtfr` reintenta 2 veces más con esperas de
+  2 y 4 s; si el fallo es de otro tipo, se propaga enseguida.
 - `wordlist.txt` en la raíz es la wordlist por defecto; se puede editar.
 - Cada escaneo se guarda en la tabla `scans` (target, módulo, tipo de resultado del módulo
   en `module_type` y fecha).
@@ -169,7 +174,10 @@ Los servidores dns validos deben almacenarse en sqlite.
   ahora también **URLs (N)**); `renderRaw` muestra un bloque `.raw-tool` por
   herramienta con `data.scans` ordenado por `id ASC` (orden de ejecución), usa `formatResults`
   (`Dominios:` / `Subdominios:` / `URLs:`) y añade un botón **Copiar** por bloque.
-  Las listas largas de URLs tienen `max-height` con scroll. Cada bloque es un `<details>` con
+  Las listas largas de URLs tienen `max-height` con scroll. Todos los `pre` (salida de `/scan`,
+  bloques del informe y Raw) llevan `max-width: 100%`, `min-width: 0` y
+  `overflow-wrap: anywhere` para que una URL muy larga se rompa dentro de su contenedor y no
+  ensanche la página. Cada bloque es un `<details>` con
   `<summary>` cerrado por defecto
   y la chevron se dibuja con `::before`. El botón global `#raw-toggle` abre o colapsa todos a la
   vez y cambia su texto/estado con `updateRawToggle()`; `openRawTools` conserva los bloques
@@ -179,9 +187,14 @@ Los servidores dns validos deben almacenarse en sqlite.
   mientras `report.status === "running"`.
 - Los módulos se agrupan en tres secciones en `/scan` (Subdominios, Dominios y Crawlers, con
   `katana` y `gau` en esta última), cada una con un botón **Seleccionar todos** junto a su título;
-  el botón global se llama **Escaneo completo**. Los ocho checkboxes nacen marcados en el HTML, de
-  modo que `syncButtons()` deja los botones de selección activos al cargar; al abrir un informe
-  con `?scan=<id>`, `setModules()` ajusta la selección a los módulos de ese lanzamiento.
+  el botón global se llama **Escaneo completo**. Los checkboxes nacen marcados solo si sus binarios
+  están en el `PATH`: `missingBinaries()` usa `Bun.which` sobre `moduleBinaries` (definido en
+  `scan.ts`) y `scanPage()` genera el label con `disabled` y clase `unavailable` cuando falta
+  algo, añadiendo el binario faltante al tooltip. `availableModules()` excluye los deshabilitados
+  de `allSelected`, `toggleModules`, `executionOrder` y `setModules`, para que ni el botón global
+  ni el envío los incluyan. `syncButtons()` deja los botones de selección activos al cargar; al
+  abrir un informe con `?scan=<id>`, `setModules()` ajusta la selección a los módulos disponibles
+  de ese lanzamiento.
 - Cada `<label class="check">` lleva `data-doc` con una descripción en español tomada de los
   repositorios originales (ProjectDiscovery para shuffledns/alterx/dnsx/katana/httpx, lc/gau
   para gau, az7rb para crt.sh, UnaPibaGeek para ctfr, Josue87 para analyticsrelationships y

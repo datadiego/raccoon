@@ -57,8 +57,9 @@ servidor si el archivo no existe (también se puede ejecutar con `bun run db:ini
 
 ## Scan
 
-En `/scan` hay un input de dominio arriba, un botón **Scan** y los módulos con checkbox, todos
-marcados por defecto.
+En `/scan` hay un input de dominio arriba, un botón **Scan** y los módulos con checkbox. Los
+módulos cuyos binarios están instalados aparecen marcados por defecto; los que faltan se muestran
+en gris y no se pueden marcar (el tooltip indica qué binario falta).
 Al pasar el ratón (o al enfocar con el teclado) cada módulo muestra una descripción de qué
 hace, basada en los repositorios originales de las herramientas, y una indicación de su
 velocidad con un color distinto para cada categoría: **rápido** (verde), **normal** (rosa),
@@ -150,7 +151,9 @@ ctfr -d <target>
 ```
 
 El script imprime una cabecera y las líneas `[-] <subdominio>`; el módulo se queda con esos
-valores, quita el prefijo `*.` de los wildcards y deduplica.
+valores, quita el prefijo `*.` de los wildcards y deduplica. Los avisos de Python se silencian y,
+si crt.sh responde que no hay información (por rate limiting o una caída temporal), se reintenta
+hasta tres veces con esperas de 2 y 4 segundos antes de dar el error por definitivo.
 
 La salida de cada módulo se muestra en la página, se guarda en
 `data/<modulo>-output.txt` y cada escaneo se registra en la tabla `scans` de SQLite con su

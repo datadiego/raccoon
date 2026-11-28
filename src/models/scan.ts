@@ -21,10 +21,25 @@ export function parseTarget(input: unknown): string {
   return target;
 }
 
-async function execute(cmd: string[], label: string, input?: string): Promise<string> {
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function execute(
+  cmd: string[],
+  label: string,
+  input?: string,
+  env?: Record<string, string>
+): Promise<string> {
   let process;
   try {
-    process = Bun.spawn({ cmd, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    process = Bun.spawn({
+      cmd,
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+      ...(env ? { env: { ...Bun.env, ...env } } : {}),
+    });
   } catch {
     throw new Error(`No se encontró el binario ${cmd[0]} (${label}).`);
   }
@@ -39,8 +54,14 @@ async function execute(cmd: string[], label: string, input?: string): Promise<st
   ]);
 
   if (exitCode !== 0) {
-    const clean = (text: string) => text.replace(/\u001b\[[0-9;]*m/g, "").trim();
-    const detail = [clean(stdout), clean(stderr)].filter(Boolean).join(" · ") || "sin detalles";
+    // Muchas herramientas escriben la causa real en stdout y solo ruido en stderr.
+    const meaningful = (text: string) => {
+      const lines = text.replace(/\u001b\[[0-9;]*m/g, "")
+        .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const errors = lines.filter((line) => /^\[[X!]\]/.test(line));
+      return (errors.length ? errors : lines).join(" · ");
+    };
+    const detail = [meaningful(stdout), meaningful(stderr)].filter(Boolean).join(" · ") || "sin detalles";
     if (/could not find massdns binary/i.test(detail)) {
       throw new Error("Falta el binario massdns, requerido por shuffledns.");
     }
@@ -327,7 +348,23 @@ export async function runCrtSh(target: string): Promise<string[]> {
 
 /** Obtiene subdominios HTTPS de los logs de Certificate Transparency con ctfr. */
 export async function runCtfr(target: string): Promise<string[]> {
-  const stdout = await execute(["ctfr", "-d", target], "ctfr");
+  let stdout = "";
+  const waits = [0, 2000, 4000];
+
+  for (const [attempt, wait] of waits.entries()) {
+    if (wait) await delay(wait);
+    try {
+      // PYTHONWARNINGS oculta los SyntaxWarning/DeprecationWarning del script antiguo.
+      stdout = await execute(["ctfr", "-d", target], "ctfr", undefined, {
+        PYTHONWARNINGS: "ignore",
+      });
+      break;
+    } catch (error) {
+      const transient = /Information not available/i.test(error.message);
+      if (!transient || attempt === waits.length - 1) throw error;
+    }
+  }
+
   const results = stdout
     .split(/\r?\n/)
     .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
@@ -354,3 +391,20 @@ export const scanModules: Record<
   crtsh: { resultType: "subdomain", run: runCrtSh },
   ctfr: { resultType: "subdomain", run: runCtfr },
 };
+
+/** Binarios que necesita cada módulo; se usa para deshabilitar los no instalados en /scan. */
+export const moduleBinaries: Record<string, string[]> = {
+  shuffledns: ["shuffledns", "massdns"],
+  analyticsrelationships: ["analyticsrelationships"],
+  cero: ["cero"],
+  katana: ["katana", "unfurl"],
+  gau: ["gau"],
+  alterx: ["alterx", "dnsx"],
+  crtsh: ["crt.sh", "httpx"],
+  ctfr: ["ctfr"],
+};
+
+/** Devuelve los binarios del módulo que no están en el PATH. */
+export function missingBinaries(module: string): string[] {
+  return (moduleBinaries[module] ?? []).filter((binary) => !Bun.which(binary));
+}

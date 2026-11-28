@@ -1,3 +1,5 @@
+import { missingBinaries } from "../models/scan";
+
 const styles = `
   @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap');
 
@@ -52,7 +54,10 @@ const styles = `
   button, input { font: inherit; }
   button { cursor: pointer; }
   button:disabled { opacity: .5; cursor: not-allowed; }
-  code, pre { font-family: 'DM Mono', ui-monospace, SFMono-Regular, monospace; }
+  code, pre {
+    font-family: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+    max-width: 100%; min-width: 0; overflow-wrap: anywhere;
+  }
 
   .app-header {
     height: 72px; display: flex; align-items: center; justify-content: space-between;
@@ -130,6 +135,8 @@ const styles = `
   .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
   .check input { accent-color: var(--accent); }
   .check.active { color: var(--accent); }
+  .check.unavailable { opacity: .45; cursor: not-allowed; }
+  .check.unavailable input { cursor: not-allowed; }
   .module-tooltip {
     position: fixed; z-index: 50; max-width: 320px; padding: 9px 11px;
     color: var(--text); font-size: 12px; line-height: 1.45;
@@ -285,6 +292,7 @@ const styles = `
 
   .output {
     min-height: 1.2rem; margin: 0; padding: 12px; white-space: pre-wrap;
+    max-width: 100%; min-width: 0; overflow-wrap: anywhere;
     font-size: 12px; line-height: 1.55; color: var(--text-soft);
     background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
   }
@@ -318,7 +326,10 @@ const styles = `
     margin: 0 0 6px; font-size: 9.5px; font-weight: 700; letter-spacing: .12em;
     text-transform: uppercase; color: var(--muted);
   }
-  .result-section pre { margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-soft); white-space: pre-wrap; }
+  .result-section pre {
+    margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-soft); white-space: pre-wrap;
+    max-width: 100%; min-width: 0; overflow-wrap: anywhere;
+  }
   .result-section.urls pre { max-height: 320px; overflow: auto; }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
@@ -358,6 +369,7 @@ const styles = `
   .raw-tool-meta { font-size: 11px; color: var(--muted); }
   .raw-tool pre {
     margin: 0; padding: 12px; max-height: 420px; overflow: auto; white-space: pre-wrap;
+    max-width: 100%; min-width: 0; overflow-wrap: anywhere;
     font-size: 12px; line-height: 1.55; color: var(--text-soft);
     background: rgba(0, 0, 0, .22); border-radius: 0 0 9px 9px;
   }
@@ -492,8 +504,12 @@ function scanScript(): string {
     return Array.from(root.querySelectorAll('input[name="module"]'));
   }
 
+  function availableModules(root) {
+    return modulesIn(root).filter((checkbox) => !checkbox.disabled);
+  }
+
   function allSelected(root) {
-    const checkboxes = modulesIn(root);
+    const checkboxes = availableModules(root);
     return checkboxes.length > 0 && checkboxes.every((checkbox) => checkbox.checked);
   }
 
@@ -564,7 +580,7 @@ function scanScript(): string {
   }
 
   function executionOrder() {
-    const selected = modulesIn(document).filter((checkbox) => checkbox.checked)
+    const selected = availableModules(document).filter((checkbox) => checkbox.checked)
       .map((checkbox) => checkbox.value);
     // alterx+dnsx se ejecuta al final, usando los subdominios que aportan los demás módulos.
     return [
@@ -665,7 +681,7 @@ function scanScript(): string {
 
   function toggleModules(root) {
     const checked = allSelected(root);
-    for (const checkbox of modulesIn(root)) checkbox.checked = !checked;
+    for (const checkbox of availableModules(root)) checkbox.checked = !checked;
     syncButtons();
     renderFlow();
   }
@@ -780,7 +796,7 @@ function scanScript(): string {
   }
 
   function setModules(modules, current, scans = []) {
-    for (const checkbox of modulesIn(document)) {
+    for (const checkbox of availableModules(document)) {
       checkbox.checked = modules.includes(checkbox.value);
       checkbox.closest("label").classList.toggle("active", checkbox.value === current);
     }
@@ -886,6 +902,12 @@ function scanScript(): string {
 }
 
 export function scanPage(): string {
+  const moduleCheckbox = (module: string, title: string, doc: string, speed: string): string => {
+    const missing = missingBinaries(module);
+    const note = missing.length ? " No está instalado; falta " + missing.join(", ") + "." : "";
+    return `<label class="check${missing.length ? " unavailable" : ""}" data-doc="${doc}${note}" data-speed="${speed}"><input type="checkbox"${missing.length ? " disabled" : " checked"} name="module" value="${module}"> ${title}</label>`;
+  };
+
   return layout(
     "scan",
     `<h1 class="page-title">Scan</h1>
@@ -905,26 +927,26 @@ export function scanPage(): string {
         <h3>Subdominios</h3>
         <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
       </div>
-      <label class="check" data-doc="Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados." data-speed="normal"><input type="checkbox" checked name="module" value="shuffledns"> shuffledns</label>
-      <label class="check" data-doc="Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos." data-speed="varía dependiendo del sitio"><input type="checkbox" checked name="module" value="alterx"> alterx + dnsx</label>
-      <label class="check" data-doc="Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden." data-speed="varía dependiendo del sitio"><input type="checkbox" checked name="module" value="crtsh"> crt.sh + httpx</label>
-      <label class="check" data-doc="Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta." data-speed="normal"><input type="checkbox" checked name="module" value="ctfr"> ctfr</label>
+      ${moduleCheckbox("shuffledns", "shuffledns", "Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados.", "normal")}
+      ${moduleCheckbox("alterx", "alterx + dnsx", "Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos.", "varía dependiendo del sitio")}
+      ${moduleCheckbox("crtsh", "crt.sh + httpx", "Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden.", "varía dependiendo del sitio")}
+      ${moduleCheckbox("ctfr", "ctfr", "Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta.", "normal")}
     </div>
     <div class="module-group" data-module-section>
       <div class="module-group-head">
         <h3>Dominios</h3>
         <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
       </div>
-      <label class="check" data-doc="Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID." data-speed="rápido"><input type="checkbox" checked name="module" value="analyticsrelationships"> analyticsrelationships</label>
-      <label class="check" data-doc="Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos." data-speed="rápido"><input type="checkbox" checked name="module" value="cero"> cero</label>
+      ${moduleCheckbox("analyticsrelationships", "analyticsrelationships", "Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID.", "rápido")}
+      ${moduleCheckbox("cero", "cero", "Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos.", "rápido")}
     </div>
     <div class="module-group" data-module-section>
       <div class="module-group-head">
         <h3>Crawlers</h3>
         <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
       </div>
-      <label class="check" data-doc="Rastrea el sitio (JavaScript, robots.txt y sitemap.xml), extrae con unfurl los dominios únicos y conserva también todas las URLs del crawl." data-speed="extremadamente lento"><input type="checkbox" checked name="module" value="katana"> katana</label>
-      <label class="check" data-doc="Recupera con gau las URLs históricas del dominio desde AlienVault OTX, Wayback Machine, Common Crawl y URLScan, usando 5 hilos." data-speed="varía dependiendo del sitio"><input type="checkbox" checked name="module" value="gau"> gau</label>
+      ${moduleCheckbox("katana", "katana", "Rastrea el sitio (JavaScript, robots.txt y sitemap.xml), extrae con unfurl los dominios únicos y conserva también todas las URLs del crawl.", "extremadamente lento")}
+      ${moduleCheckbox("gau", "gau", "Recupera con gau las URLs históricas del dominio desde AlienVault OTX, Wayback Machine, Common Crawl y URLScan, usando 5 hilos.", "varía dependiendo del sitio")}
     </div>
   </div>
 </section>
