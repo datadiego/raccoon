@@ -45,6 +45,63 @@ export function clearResolvers(): void {
   deleteResolvers.run();
 }
 
+export type User = {
+  id: number;
+  username: string;
+  password_hash: string;
+  created_at: string;
+};
+
+export type SessionUser = {
+  token: string;
+  user_id: number;
+  username: string;
+  created_at: string;
+  expires_at: string;
+};
+
+const selectUserByUsername = db.prepare(
+  "SELECT id, username, password_hash, created_at FROM users WHERE username = ?"
+);
+const insertSessionRow = db.prepare(
+  "INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, datetime('now', '+7 days'))"
+);
+const selectSessionUser = db.prepare(`
+  SELECT s.token, s.user_id, u.username, s.created_at, s.expires_at
+  FROM sessions s JOIN users u ON u.id = s.user_id
+  WHERE s.token = ? AND s.expires_at > CURRENT_TIMESTAMP
+`);
+const deleteSessionRow = db.prepare("DELETE FROM sessions WHERE token = ?");
+const updateUserPasswordHash = db.prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+const deleteExpiredSessions = db.prepare(
+  "DELETE FROM sessions WHERE expires_at <= CURRENT_TIMESTAMP"
+);
+
+/** Busca un usuario por nombre para verificar su contraseña. */
+export function getUserByUsername(username: string): User | null {
+  return (selectUserByUsername.get(username) as User | undefined) ?? null;
+}
+
+/** Crea una sesión de siete días y descarta las caducadas. */
+export function createSession(userId: number, token: string): void {
+  deleteExpiredSessions.run();
+  insertSessionRow.run(token, userId);
+}
+
+/** Devuelve el usuario de una sesión vigente, o null si no existe o caducó. */
+export function getSessionUser(token: string): SessionUser | null {
+  return (selectSessionUser.get(token) as SessionUser | undefined) ?? null;
+}
+
+export function deleteSession(token: string): void {
+  deleteSessionRow.run(token);
+}
+
+/** Guarda el nuevo hash del usuario; la sesión actual sigue válida. */
+export function updateUserPassword(userId: number, passwordHash: string): void {
+  updateUserPasswordHash.run(passwordHash, userId);
+}
+
 const selectSubdomains = db.prepare(`
   SELECT DISTINCT r.value
   FROM scan_results r
@@ -82,6 +139,7 @@ export type Scan = {
   module_type: ResultType | "";
   scan_group_id: string;
   duration_ms: number;
+  error: string;
   created_at: string;
   results: GroupedResults;
 };
@@ -124,21 +182,25 @@ if (!scanColumns.some((column) => column.name === "duration_ms")) {
   // Los informes antiguos no midieron su duración: queda a 0 y se muestra como desconocida.
   db.exec("ALTER TABLE scans ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0");
 }
+if (!scanColumns.some((column) => column.name === "error")) {
+  // Los módulos fallidos se anotan en su propia fila sin borrar los hallazgos del grupo.
+  db.exec("ALTER TABLE scans ADD COLUMN error TEXT NOT NULL DEFAULT ''");
+}
 
 const insertScan = db.prepare(
-  "INSERT INTO scans (target, module, module_type, scan_group_id, duration_ms, results) VALUES (?, ?, ?, ?, ?, '[]')"
+  "INSERT INTO scans (target, module, module_type, scan_group_id, duration_ms, error, results) VALUES (?, ?, ?, ?, ?, ?, '[]')"
 );
 const insertScanResult = db.prepare(
   "INSERT OR IGNORE INTO scan_results (scan_id, type, value) VALUES (?, ?, ?)"
 );
 const selectScans = db.prepare(
-  "SELECT id, target, module, module_type, scan_group_id, duration_ms, created_at FROM scans ORDER BY id DESC"
+  "SELECT id, target, module, module_type, scan_group_id, duration_ms, error, created_at FROM scans ORDER BY id DESC"
 );
 const selectScansAsc = db.prepare(
-  "SELECT id, target, module, module_type, scan_group_id, duration_ms, created_at FROM scans ORDER BY id ASC"
+  "SELECT id, target, module, module_type, scan_group_id, duration_ms, error, created_at FROM scans ORDER BY id ASC"
 );
 const selectScan = db.prepare(
-  "SELECT id, target, module, module_type, scan_group_id, duration_ms, created_at FROM scans WHERE id = ?"
+  "SELECT id, target, module, module_type, scan_group_id, duration_ms, error, created_at FROM scans WHERE id = ?"
 );
 const selectResults = db.prepare(
   "SELECT type, value FROM scan_results WHERE scan_id = ? ORDER BY id"
@@ -156,7 +218,7 @@ const selectRun = db.prepare(
   "SELECT id, target, modules, status, current_module, error, duration_ms, created_at, finished_at FROM scan_runs WHERE id = ?"
 );
 const selectScansByGroup = db.prepare(
-  "SELECT id, target, module, module_type, scan_group_id, duration_ms, created_at FROM scans WHERE scan_group_id = ? ORDER BY id ASC"
+  "SELECT id, target, module, module_type, scan_group_id, duration_ms, error, created_at FROM scans WHERE scan_group_id = ? ORDER BY id ASC"
 );
 const insertRun = db.prepare(
   "INSERT INTO scan_runs (id, target, modules) VALUES (?, ?, ?)"
@@ -219,10 +281,13 @@ export function saveScan(
   moduleType: ResultType,
   results: string[],
   groupId?: string,
-  durationMs = 0
+  durationMs = 0,
+  error = ""
 ): Scan {
   const group = groupId?.trim() || `scan-${crypto.randomUUID()}`;
-  const id = Number(insertScan.run(target, module, moduleType, group, durationMs).lastInsertRowid);
+  const id = Number(
+    insertScan.run(target, module, moduleType, group, durationMs, error).lastInsertRowid
+  );
 
   const storeResults = db.transaction(() => {
     for (const value of results) {
@@ -284,6 +349,15 @@ export function getScanGroups(): ScanGroup[] {
 
     if (!fromRun.has(id)) group.duration_ms += row.duration_ms || 0;
     if (!group.modules.includes(row.module)) group.modules.push(row.module);
+    if (row.error) {
+      if (!group.error.includes(row.error)) {
+        const detail = row.error.startsWith(row.module + ":")
+          ? row.error
+          : `${row.module}: ${row.error}`;
+        group.error = group.error ? `${group.error}\n${detail}` : detail;
+      }
+      if (group.status === "done") group.status = "error";
+    }
 
     let types = seen.get(id);
     if (!types) {

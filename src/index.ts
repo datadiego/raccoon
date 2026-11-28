@@ -1,18 +1,46 @@
 import { Hono } from "hono";
+import * as auth from "./controllers/auth";
 import * as audio from "./controllers/audio";
 import * as pages from "./controllers/pages";
 import * as resolvers from "./controllers/resolvers";
 import * as results from "./controllers/results";
 import * as run from "./controllers/run";
 import * as scan from "./controllers/scan";
+import { readSessionToken, sessionUser } from "./models/auth";
 
 const app = new Hono();
+
+app.use("*", async (c, next) => {
+  const path = c.req.path;
+  const user = sessionUser(readSessionToken(c.req.header("cookie")));
+
+  if (path === "/login" || path === "/api/login") {
+    if (path === "/login" && user) return c.redirect("/resolvers");
+    await next();
+    return;
+  }
+
+  if (!user) {
+    if (path.startsWith("/api/")) {
+      return c.json({ error: "Inicia sesión para continuar." }, 401);
+    }
+    return c.redirect("/login");
+  }
+
+  await next();
+});
+
+app.get("/login", auth.showLogin);
+app.post("/api/login", auth.login);
+app.post("/api/logout", auth.logout);
+app.post("/api/password", auth.changePassword);
 
 app.get("/", pages.redirectToResolvers);
 app.get("/resolvers", pages.showResolvers);
 app.get("/scan", pages.showScan);
 app.get("/resultados", pages.showResultados);
 app.get("/resultados/:id", pages.showResultado);
+app.get("/configuracion", pages.showConfiguracion);
 app.get("/success.mp3", audio.success);
 
 app.get("/api/resolvers", resolvers.list);

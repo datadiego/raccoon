@@ -25,6 +25,8 @@ export function startScan(id: string, target: string, modules: string[]): void {
 
   async function execute(selected: string[]): Promise<void> {
     const startedAt = performance.now();
+    const errors: string[] = [];
+
     try {
       for (const module of selected) {
         if (cancelled.has(id)) return;
@@ -32,13 +34,42 @@ export function startScan(id: string, target: string, modules: string[]): void {
         if (!definition) continue;
         markRunModule(id, module);
         const moduleStarted = performance.now();
-        const findings = await definition.run(target);
-        if (cancelled.has(id)) return;
-        const durationMs = Math.round(performance.now() - moduleStarted);
-        saveScan(target, module, definition.resultType, findings, id, durationMs);
+
+        // Un módulo que falla se anota y se guarda, pero no impide continuar la cola.
+        try {
+          const findings = await definition.run(target);
+          if (cancelled.has(id)) return;
+          saveScan(
+            target,
+            module,
+            definition.resultType,
+            findings,
+            id,
+            Math.round(performance.now() - moduleStarted)
+          );
+        } catch (error) {
+          if (cancelled.has(id)) return;
+          const message = error instanceof Error ? error.message : String(error);
+          errors.push(`${module}: ${message}`);
+          saveScan(
+            target,
+            module,
+            definition.resultType,
+            [],
+            id,
+            Math.round(performance.now() - moduleStarted),
+            message
+          );
+        }
       }
+
       if (!cancelled.has(id)) {
-        completeRun(id, "done", Math.round(performance.now() - startedAt));
+        completeRun(
+          id,
+          errors.length ? "error" : "done",
+          Math.round(performance.now() - startedAt),
+          errors.join("\n")
+        );
       }
     } catch (error) {
       if (cancelled.has(id)) return;

@@ -81,6 +81,7 @@ const styles = `
   }
   .tabs a:hover { color: var(--text-soft); }
   .tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
   .content { max-width: 900px; margin: 0 auto; padding: 28px 24px 48px; }
   .page-title { margin: 0 0 20px; font-size: 20px; letter-spacing: -.02em; color: var(--text-strong); }
 
@@ -211,6 +212,7 @@ const styles = `
   .flow-node.kind-subdomain .flow-icon { background: rgba(var(--pink-rgb), .12); color: var(--pink); }
   .flow-node.kind-domain .flow-icon { background: rgba(var(--teal-rgb), .12); color: var(--teal); }
   .flow-node.kind-crawler .flow-icon { background: rgba(var(--blue-rgb), .12); color: var(--blue); }
+  .flow-node.kind-suite .flow-icon { background: rgba(250, 189, 47, .12); color: #fabd2f; }
   .flow-content { min-width: 0; flex: 1; }
   .flow-label {
     display: block; font-size: 12.5px; font-weight: 600;
@@ -230,6 +232,9 @@ const styles = `
   }
   .flow-node.done .flow-badge {
     background: rgba(var(--teal-rgb), .12); color: var(--teal);
+  }
+  .flow-node.error .flow-badge {
+    background: rgba(251, 73, 52, .14); color: var(--red);
   }
   .flow-arrow {
     position: relative; flex: 0 0 var(--flow-arrow-w); align-self: center;
@@ -331,6 +336,7 @@ const styles = `
     max-width: 100%; min-width: 0; overflow-wrap: anywhere;
   }
   .result-section.urls pre { max-height: 320px; overflow: auto; }
+  .result-section.errors h3, .result-section.errors pre { color: var(--red); }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
   .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -373,6 +379,32 @@ const styles = `
     font-size: 12px; line-height: 1.55; color: var(--text-soft);
     background: rgba(0, 0, 0, .22); border-radius: 0 0 9px 9px;
   }
+  .raw-tool.error .raw-tool-name, .raw-tool.error pre { color: var(--red); }
+
+  .login-shell {
+    min-height: 100vh; display: grid; place-items: center; padding: 24px;
+  }
+  .login-card {
+    width: 100%; max-width: 380px; padding: 26px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; box-shadow: var(--shadow);
+  }
+  .login-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+  .login-brand .brand-mark { width: 38px; height: 38px; }
+  .login-brand h1 { margin: 0; font-size: 17px; color: var(--text-strong); }
+  .login-brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .login-card label {
+    display: block; margin-bottom: 12px; font-size: 12px; color: var(--text-soft);
+  }
+  .login-card .input { width: 100%; margin-top: 6px; }
+  .login-card .btn-primary { width: 100%; margin-top: 6px; }
+
+  .settings-form { max-width: 420px; }
+  .settings-form label {
+    display: block; margin-bottom: 14px; font-size: 12px; color: var(--text-soft);
+  }
+  .settings-form .input { width: 100%; margin-top: 6px; }
+  .settings-form .btn-primary { margin-top: 4px; }
 `;
 
 function escapeAttr(value: string): string {
@@ -398,10 +430,23 @@ function layout(active: string, content: string): string {
         <span class="brand-mark">R</span>
         <div><h1>raccoon</h1><p>recon toolkit</p></div>
       </div>
-      <nav class="tabs">${tab("resolvers", "Resolvers")}${tab("scan", "Scan")}${tab("resultados", "Resultados")}</nav>
+      <nav class="tabs">${tab("resolvers", "Resolvers")}${tab("scan", "Scan")}${tab("resultados", "Resultados")}${tab("configuracion", "Configuración")}</nav>
+      <div class="header-actions">
+        <button id="logout-button" class="btn btn-sm btn-ghost" type="button">Salir</button>
+      </div>
     </header>
     <main class="content">${content}</main>
   </div>
+  <script>
+    document.getElementById("logout-button")?.addEventListener("click", async () => {
+      try {
+        const response = await fetch("/api/logout", { method: "POST" });
+        if (!response.ok) throw new Error("No se pudo cerrar la sesión.");
+      } finally {
+        window.location.href = "/login";
+      }
+    });
+  </script>
 </body>
 </html>`;
 }
@@ -531,6 +576,7 @@ function scanScript(): string {
     cero: { label: "cero", subtitle: "certificados TLS", kind: "domain" },
     katana: { label: "katana", subtitle: "crawl + URLs", kind: "crawler" },
     gau: { label: "gau", subtitle: "URLs históricas", kind: "crawler" },
+    reconftw: { label: "ReconFTW", subtitle: "framework completo", kind: "suite" },
   };
 
   const flowIconShapes = {
@@ -558,6 +604,11 @@ function scanScript(): string {
       { tag: "path", d: "M15.5 11 19.5 10.5" },
       { tag: "path", d: "M15.5 13 19.5 15" },
       { tag: "path", d: "M15 15 18.5 18" },
+    ],
+    suite: [
+      { tag: "path", d: "M12 3 4.5 6v5.5c0 4.6 3 7.9 7.5 9.5 4.5-1.6 7.5-4.9 7.5-9.5V6L12 3Z" },
+      { tag: "circle", cx: 12, cy: 11.5, r: 2.5 },
+      { tag: "path", d: "M12 14v3" },
     ],
   };
 
@@ -633,10 +684,12 @@ function scanScript(): string {
         if (offset > 0) row.append(makeFlowArrow("right", module === current));
 
         const info = flowInfo[module] ?? { label: module, subtitle: "", kind: "" };
+        const scan = byModule.get(module);
         const node = document.createElement("div");
         node.className = "flow-node kind-" + info.kind;
-        if (module === current) node.classList.add("active");
-        else if (byModule.has(module)) node.classList.add("done");
+        if (scan?.error) node.classList.add("error");
+        else if (module === current) node.classList.add("active");
+        else if (scan) node.classList.add("done");
 
         const icon = document.createElement("span");
         icon.className = "flow-icon";
@@ -652,7 +705,7 @@ function scanScript(): string {
         content.append(label, subtitle);
         const badge = document.createElement("span");
         badge.className = "flow-badge";
-        badge.textContent = String(rowIndex * cols + offset + 1);
+        badge.textContent = scan?.error ? "Error" : String(rowIndex * cols + offset + 1);
         node.append(icon, content, badge);
         row.append(node);
       });
@@ -810,7 +863,8 @@ function scanScript(): string {
     for (const module of run.modules) {
       const scan = byModule.get(module);
       if (scan) {
-        blocks.push(module + ":\\n" + formatResults(scan.results));
+        const text = module + ":\\n" + formatResults(scan.results);
+        blocks.push(scan.error ? text + "\\nError: " + scan.error : text);
       } else if (module === run.current_module) {
         blocks.push(module + ":\\nEjecutando...");
       } else if (run.status === "running") {
@@ -821,7 +875,9 @@ function scanScript(): string {
     output.className = run.status === "error" ? "output error"
       : run.status === "running" ? "output running" : "output";
     output.textContent = blocks.length ? blocks.join("\\n\\n") : "Sin resultados.";
-    if (run.status === "error" && run.error) output.textContent += "\\n\\n" + run.error;
+    if (run.error && !scans.some((scan) => scan.error)) {
+      output.textContent += "\\n\\n" + run.error;
+    }
 
     if (run.status === "running") {
       status.className = "status";
@@ -901,9 +957,14 @@ function scanScript(): string {
 </script>`;
 }
 
-export function scanPage(): string {
-  const moduleCheckbox = (module: string, title: string, doc: string, speed: string): string => {
-    const missing = missingBinaries(module);
+export async function scanPage(): Promise<string> {
+  const moduleCheckbox = async (
+    module: string,
+    title: string,
+    doc: string,
+    speed: string
+  ): Promise<string> => {
+    const missing = await missingBinaries(module);
     const note = missing.length ? " No está instalado; falta " + missing.join(", ") + "." : "";
     return `<label class="check${missing.length ? " unavailable" : ""}" data-doc="${doc}${note}" data-speed="${speed}"><input type="checkbox"${missing.length ? " disabled" : " checked"} name="module" value="${module}"> ${title}</label>`;
   };
@@ -927,26 +988,33 @@ export function scanPage(): string {
         <h3>Subdominios</h3>
         <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
       </div>
-      ${moduleCheckbox("shuffledns", "shuffledns", "Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados.", "normal")}
-      ${moduleCheckbox("alterx", "alterx + dnsx", "Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos.", "varía dependiendo del sitio")}
-      ${moduleCheckbox("crtsh", "crt.sh + httpx", "Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden.", "varía dependiendo del sitio")}
-      ${moduleCheckbox("ctfr", "ctfr", "Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta.", "normal")}
+      ${await moduleCheckbox("shuffledns", "shuffledns", "Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados.", "normal")}
+      ${await moduleCheckbox("alterx", "alterx + dnsx", "Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos.", "varía dependiendo del sitio")}
+      ${await moduleCheckbox("crtsh", "crt.sh + httpx", "Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden.", "varía dependiendo del sitio")}
+      ${await moduleCheckbox("ctfr", "ctfr", "Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta.", "normal")}
     </div>
     <div class="module-group" data-module-section>
       <div class="module-group-head">
         <h3>Dominios</h3>
         <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
       </div>
-      ${moduleCheckbox("analyticsrelationships", "analyticsrelationships", "Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID.", "rápido")}
-      ${moduleCheckbox("cero", "cero", "Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos.", "rápido")}
+      ${await moduleCheckbox("analyticsrelationships", "analyticsrelationships", "Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID.", "rápido")}
+      ${await moduleCheckbox("cero", "cero", "Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos.", "rápido")}
     </div>
     <div class="module-group" data-module-section>
       <div class="module-group-head">
         <h3>Crawlers</h3>
         <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
       </div>
-      ${moduleCheckbox("katana", "katana", "Rastrea el sitio (JavaScript, robots.txt y sitemap.xml), extrae con unfurl los dominios únicos y conserva también todas las URLs del crawl.", "extremadamente lento")}
-      ${moduleCheckbox("gau", "gau", "Recupera con gau las URLs históricas del dominio desde AlienVault OTX, Wayback Machine, Common Crawl y URLScan, usando 5 hilos.", "varía dependiendo del sitio")}
+      ${await moduleCheckbox("katana", "katana", "Rastrea el sitio (JavaScript, robots.txt y sitemap.xml), extrae con unfurl los dominios únicos y conserva también todas las URLs del crawl.", "extremadamente lento")}
+      ${await moduleCheckbox("gau", "gau", "Recupera con gau las URLs históricas del dominio desde AlienVault OTX, Wayback Machine, Common Crawl y URLScan, usando 5 hilos.", "varía dependiendo del sitio")}
+    </div>
+    <div class="module-group" data-module-section>
+      <div class="module-group-head">
+        <h3>Integral</h3>
+        <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+      </div>
+      ${await moduleCheckbox("reconftw", "ReconFTW", "Ejecuta el framework completo de ReconFTW con ./reconftw.sh -d target.com -r y recoge sus subdominios y URLs. *CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de denegación de servicio. Repositorio: https://github.com/six2dez/reconftw", "extremadamente lento")}
     </div>
   </div>
 </section>
@@ -1102,6 +1170,18 @@ function resultadosScript(): string {
         heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
         const output = document.createElement("pre");
         output.textContent = values.join("\\n");
+        section.append(heading, output);
+        body.append(section);
+      }
+
+      if (scan.error) {
+        found = true;
+        const section = document.createElement("div");
+        section.className = "result-section errors";
+        const heading = document.createElement("h3");
+        heading.textContent = "Errores";
+        const output = document.createElement("pre");
+        output.textContent = scan.error;
         section.append(heading, output);
         body.append(section);
       }
@@ -1291,7 +1371,17 @@ function resultadoScript(): string {
       section.append(heading, output);
       informePanel.append(section);
     }
-    if (!report.results.domain.length && !report.results.subdomain.length
+    if (report.error) {
+      const section = document.createElement("div");
+      section.className = "result-section errors";
+      const heading = document.createElement("h3");
+      heading.textContent = "Errores";
+      const output = document.createElement("pre");
+      output.textContent = report.error;
+      section.append(heading, output);
+      informePanel.append(section);
+    }
+    if (!report.error && !report.results.domain.length && !report.results.subdomain.length
       && !report.results.url.length) {
       const output = document.createElement("pre");
       output.textContent = "Sin resultados.";
@@ -1322,6 +1412,13 @@ function resultadoScript(): string {
       });
       const blockHead = document.createElement("summary");
       blockHead.className = "raw-tool-head";
+      if (scan.error) {
+        block.classList.add("error");
+        const badge = document.createElement("span");
+        badge.className = "run-badge error";
+        badge.textContent = "Error";
+        blockHead.append(badge);
+      }
       const name = document.createElement("span");
       name.className = "raw-tool-name";
       name.textContent = scan.module;
@@ -1333,7 +1430,8 @@ function resultadoScript(): string {
       copy.className = "btn btn-sm btn-ghost";
       copy.type = "button";
       copy.textContent = "Copiar";
-      const text = formatResults(scan.results);
+      const text = formatResults(scan.results)
+        + (scan.error ? "\\n\\nError: " + scan.error : "");
       copy.addEventListener("click", async (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -1398,5 +1496,130 @@ export function resultadoPage(id: string): string {
   </div>
 </section>
 ${resultadoScript()}`
+  );
+}
+
+function loginScript(): string {
+  return `
+<script>
+  const form = document.getElementById("login-form");
+  const status = document.getElementById("login-status");
+  const button = document.getElementById("login-button");
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    status.className = "status";
+    status.textContent = "";
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("login-username").value,
+          password: document.getElementById("login-password").value
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "No se pudo iniciar sesión.");
+      window.location.href = "/resolvers";
+    } catch (error) {
+      status.className = "status error";
+      status.textContent = error instanceof Error ? error.message : String(error);
+      button.disabled = false;
+    }
+  });
+</script>`;
+}
+
+export function loginPage(): string {
+  return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>raccoon — Acceso</title>
+  <style>${styles}</style>
+</head>
+<body>
+  <div class="login-shell">
+    <form id="login-form" class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark">R</span>
+        <div><h1>raccoon</h1></div>
+      </div>
+      <label>Usuario
+        <input id="login-username" class="input" name="username" type="text" autocomplete="username" required autofocus>
+      </label>
+      <label>Contraseña
+        <input id="login-password" class="input" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-status" class="status" role="alert"></p>
+      <button id="login-button" class="btn btn-primary" type="submit">Entrar</button>
+    </form>
+  </div>
+  ${loginScript()}
+</body>
+</html>`;
+}
+
+function configuracionScript(): string {
+  return `
+<script>
+  const form = document.getElementById("password-form");
+  const status = document.getElementById("password-status");
+  const button = document.getElementById("password-button");
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    status.className = "status";
+    status.textContent = "";
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: document.getElementById("current-password").value,
+          newPassword: document.getElementById("new-password").value,
+          confirmPassword: document.getElementById("confirm-password").value
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "No se pudo cambiar la contraseña.");
+      form.reset();
+      status.className = "status ok";
+      status.textContent = "Contraseña actualizada.";
+    } catch (error) {
+      status.className = "status error";
+      status.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>`;
+}
+
+export function configuracionPage(): string {
+  return layout(
+    "configuracion",
+    `<h1 class="page-title">Configuración</h1>
+<section class="panel">
+  <h2 class="panel-title">Contraseña</h2>
+  <form id="password-form" class="settings-form">
+    <label>Contraseña actual
+      <input id="current-password" class="input" type="password" name="currentPassword" autocomplete="current-password" required>
+    </label>
+    <label>Nueva contraseña
+      <input id="new-password" class="input" type="password" name="newPassword" autocomplete="new-password" required>
+    </label>
+    <label>Repite la nueva contraseña
+      <input id="confirm-password" class="input" type="password" name="confirmPassword" autocomplete="new-password" required>
+    </label>
+    <p id="password-status" class="status" role="status"></p>
+    <button id="password-button" class="btn btn-primary" type="submit">Cambiar contraseña</button>
+  </form>
+</section>
+${configuracionScript()}`
   );
 }

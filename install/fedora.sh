@@ -22,9 +22,14 @@ git clone --depth 1 https://github.com/UnaPibaGeek/ctfr.git /tmp/ctfr && python3
 
 git clone --depth 1 https://github.com/blechschmidt/massdns.git /tmp/massdns && make -C /tmp/massdns && install -m 755 /tmp/massdns/bin/massdns ~/go/bin/massdns
 
-git clone https://github.com/Josue87/AnalyticsRelationships.git
-cd AnalyticsRelationships/
-go build -ldflags "-s -w"
-install -m 755 analyticsrelationships ~/go/bin/analyticsrelationships
-cd -
+mkdir -p ~/recon-tools
+ANALYTICS_DIR="$HOME/recon-tools/AnalyticsRelationships"
+if [ ! -d "$ANALYTICS_DIR" ]; then
+  git clone --depth 1 https://github.com/Josue87/AnalyticsRelationships.git "$ANALYTICS_DIR"
+fi
+(cd "$ANALYTICS_DIR" && go build -ldflags "-s -w")
+install -m 755 "$ANALYTICS_DIR/analyticsrelationships" ~/go/bin/analyticsrelationships
+
+git clone --depth 1 https://github.com/six2dez/reconftw ~/reconftw
+(cd ~/reconftw && ./install.sh --verbose)
 

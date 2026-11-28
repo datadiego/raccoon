@@ -34,11 +34,34 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `src/views/`: solo HTML/CSS/JS. Sin SQL, sin acceso a modelos, sin lógica de negocio.
 - `src/controllers/`: reciben la petición, llaman a los modelos y devuelven la respuesta.
   Sin SQL embebido ni HTML embebido.
-- `src/index.ts`: únicamente el enrutador Hono y el arranque del servidor. Sin lógica.
+- `src/index.ts`: enrutador Hono, middleware de autenticación y arranque del servidor. Sin lógica
+  de negocio.
+- `src/models/auth.ts`: verificación de contraseñas, sesiones y cookies.
 
 ### Base de datos
 - La base vive en `data/raccoon.sqlite` (directorio ignorado por git).
 - Los resolvers se guardan con upsert por IP para no duplicarlos.
+- `users` guarda usuarios con `password_hash` Argon2id; `sessions` guarda token, `user_id`,
+  `created_at` y `expires_at`. `db/init.ts` crea el usuario `raccoon` / `raccoon` si falta,
+  hasheando la contraseña con `Bun.password.hash` (nunca texto plano).
+
+### Autenticación
+- Sin sesión no se sirve nada: el middleware global de `src/index.ts` redirige cualquier HTML a
+  `/login` y responde `401` a cualquier `/api/`; `GET /success.mp3` también queda protegido.
+  Solo `GET /login` y `POST /api/login` son públicos; `/login` con sesión válida redirige a
+  `/resolvers`.
+- `POST /api/login` valida con `Bun.password.verify`, crea un token aleatorio en `sessions` y
+  devuelve la cookie `raccoon_session` (HttpOnly, SameSite=Lax, Max-Age de 7 días). Las sesiones
+  caducadas se descartan al crear una nueva.
+- `POST /api/logout` elimina la sesión y envía la cookie con `Max-Age=0`. El botón **Salir** del
+  header llama a esa ruta y vuelve a `/login`.
+- `loginPage()` en `src/views/pages.ts` es una pantalla independiente (sin tabs) con el mismo
+  estilo Gruvbox; su formulario envía JSON y muestra errores en español con `textContent`.
+- La pestaña `/configuracion` añade la sección **Contraseña**: pide la actual, la nueva y su
+  confirmación. `POST /api/password` (`auth.changePassword`) recupera el usuario de la sesión,
+  verifica la contraseña actual con `Bun.password.verify`, guarda el nuevo hash con
+  `updateUserPassword()` en `db.ts` y mantiene la sesión actual abierta. El front muestra el
+  resultado con `textContent` y limpia el formulario cuando tiene éxito.
 
 ### Resolvers
 - Pestañas: `resolvers`, `scan`, `resultados` (las dos últimas son placeholders).
@@ -53,7 +76,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `src/models/scan.ts` prepara los resolvers desde SQLite, ejecuta `shuffledns` con
   `Bun.spawn` (sin shell) y guarda la salida en `data/scan-output.txt`.
 - `execute()` incluye stdout y stderr en los errores (unidos con ` · ` y limpiando ANSI) y acepta
-  un `env` opcional fusionado con `Bun.env`. Al resumir el error prefiere las líneas que empiezan
+  un `env` opcional fusionado con `Bun.env` y un `cwd` opcional para scripts que deben ejecutarse
+  desde su propio directorio, como `reconftw.sh`. Al resumir el error prefiere las líneas que empiezan
   por `[X]`/`[!]`; así se ve `[X] Information not available!` en lugar de la cabecera ASCII de
   `ctfr` y sus avisos. Elegir solo `stderr` ocultaba ese mensaje, que va en stdout.
 - `ctfr` se ejecuta con `PYTHONWARNINGS=ignore` para silenciar los `SyntaxWarning` y
@@ -66,7 +90,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `src/models/scan.ts` define `scanModules` con el tipo de resultado de cada módulo:
   `shuffledns` → `subdomain`, `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
-  `katana` → `domain` (y además URLs del crawl), `gau` → `url`.
+  `katana` → `domain` (y además URLs del crawl), `gau` → `url` y `reconftw` → `subdomain`
+  (y además URLs; `saveScan` clasifica cada hallazgo).
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
@@ -82,6 +107,13 @@ Los servidores dns validos deben almacenarse en sqlite.
   conserva solo `http(s)` válidas validadas con `new URL`, deduplica por URL exacta y guarda el
   resultado en `data/gau-output.txt`. Recupera URLs históricas de AlienVault OTX, Wayback
   Machine, Common Crawl y URLScan.
+- `reconftw` ejecuta `./reconftw.sh -d <target> -r` sin shell, con `cwd` en `~/reconftw` (ruta
+  en `reconFtwScriptPath()`). El módulo se considera instalado si existe
+  `~/reconftw/reconftw.sh`, no si hay un binario en el `PATH`. Tras la ejecución lee
+  `~/reconftw/Recon/<target>/subdomains/subdomains.txt`,
+  `webs/webs_all.txt` y `webs/url_extract.txt`: normaliza y deduplica subdominios, valida URLs
+  `http(s)` con `new URL` y las conserva tal cual (query y fragmentos incluidos). Todo se guarda
+  en `data/reconftw-output.txt`. El tooltip y el README incluyen el aviso exacto del modo activo.
 - `alterx` usa los subdominios guardados para el target (`getSubdomains` en `db.ts`) como
   semilla y encadena `alterx | dnsx` por stdin; sin shell. Si no hay semillas, avisa de que
   hay que ejecutar `shuffledns` primero.
@@ -105,7 +137,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   borde `${surface-3}`, radio 11 px, icono cuadrado de 32 px con badge DM Mono y estados
   `active`/`done`. En lugar de iniciales, `makeFlowIcon()` crea un SVG de 18 px con
   `createElementNS` a partir de `flowIconShapes`: árbol de nodos para subdominios, globo para
-  dominios y araña para crawlers (`katana` y `gau` usan `kind: "crawler"` y el color `--blue`). `executionOrder()` deriva la cola de los checkboxes y mueve `alterx` al final;
+  dominios, araña para crawlers (`katana` y `gau` usan `kind: "crawler"` y el color `--blue`) y
+  escudo para `reconftw` (`kind: "suite"`, amarillo). `executionOrder()` deriva la cola de los
+  checkboxes y mueve `alterx` al final;
   el envío usa esa misma función para no duplicar la lógica. `renderFlow()` construye los nodos
   y las flechas con `createElement`/`textContent`, numera cada paso y marca el módulo actual con
   el conector animado. `flowColumns()` elige 4/3/2/1 columnas según `flow.clientWidth`; todas
@@ -144,6 +178,17 @@ Los servidores dns validos deben almacenarse en sqlite.
   `running`) y lanza los módulos en una promesa no esperada. `markRunModule` actualiza el módulo
   actual y `completeRun` escribe `done`/`error` con el mensaje y la duración. `scans.duration_ms`
   sigue guardando el tiempo por módulo; el informe usa `scan_runs.duration_ms`.
+- Si un módulo falla, `runner.ts` captura su error dentro del `for`, guarda una fila en `scans`
+  con `error` y resultados vacíos (`saveScan(..., error)`) y continúa con el siguiente módulo;
+  `scan_runs.error` reúne `modulo: mensaje` separados por saltos de línea y el estado final es
+  `error` si hubo algún fallo. `db/schema.sql` añadió `scans.error` con migración para bases
+  antiguas. `getScanGroups()` agrega esos errores al informe y marca el badge **Error**, sin
+  perder los hallazgos de los módulos que sí terminaron.
+- El error se muestra en tres sitios: sección **Errores** del Informe y del listado de
+  `/resultados`, badge **Error** y texto añadido en el bloque Raw de ese módulo, y badge **Error**
+  en el nodo correspondiente del esquema de `/scan` (`.flow-node.error`). En `/scan` el texto de
+  cada módulo fallado incluye `Error: ...` y ya no se repite el global salvo errores fuera de la
+  cola.
 - `/resultados` y `/scan?scan=<id>` consultan `/api/scans` y `/api/scan-runs/:id` cada 1,5 s
   mientras haya lanzamientos `running` (`GET /api/scan-runs/:id` en `controllers/run.ts`). En
   resultados los informes en curso llevan `.result-item.running` y un badge **En curso** con el
@@ -185,20 +230,26 @@ Los servidores dns validos deben almacenarse en sqlite.
   llama a `preventDefault()` y `stopPropagation()` para no plegar el bloque. Todo se construye
   con `replaceChildren`/`textContent`, sin inyectar HTML. La vista sigue recargando cada 1,5 s
   mientras `report.status === "running"`.
-- Los módulos se agrupan en tres secciones en `/scan` (Subdominios, Dominios y Crawlers, con
-  `katana` y `gau` en esta última), cada una con un botón **Seleccionar todos** junto a su título;
-  el botón global se llama **Escaneo completo**. Los checkboxes nacen marcados solo si sus binarios
-  están en el `PATH`: `missingBinaries()` usa `Bun.which` sobre `moduleBinaries` (definido en
-  `scan.ts`) y `scanPage()` genera el label con `disabled` y clase `unavailable` cuando falta
-  algo, añadiendo el binario faltante al tooltip. `availableModules()` excluye los deshabilitados
+- Los módulos se agrupan en cuatro secciones en `/scan` (Subdominios, Dominios, Crawlers con
+  `katana` y `gau`, e Integral con `reconftw`), cada una con un botón **Seleccionar todos** junto a
+  su título; el botón global se llama **Escaneo completo**. Los checkboxes nacen marcados solo si
+  sus binarios están disponibles: `missingBinaries()` es `async`, usa `Bun.which` sobre
+  `moduleBinaries` y **espera** `Bun.file().exists()` para las rutas que empiezan por `~/` (como
+  `~/reconftw/reconftw.sh`); en esta versión de Bun `exists()` devuelve una Promise, así que una
+  comprobación síncrona hacía que ReconFTW pareciera instalado. `scanPage()` también es `async`
+  y `controllers/pages.ts` la espera; `moduleCheckbox()` usa `await missingBinaries(...)` y genera
+  el label con `disabled` y clase `unavailable` cuando falta algo, añadiendo el binario o ruta
+  faltante al tooltip. `availableModules()` excluye los deshabilitados
   de `allSelected`, `toggleModules`, `executionOrder` y `setModules`, para que ni el botón global
   ni el envío los incluyan. `syncButtons()` deja los botones de selección activos al cargar; al
   abrir un informe con `?scan=<id>`, `setModules()` ajusta la selección a los módulos disponibles
   de ese lanzamiento.
 - Cada `<label class="check">` lleva `data-doc` con una descripción en español tomada de los
   repositorios originales (ProjectDiscovery para shuffledns/alterx/dnsx/katana/httpx, lc/gau
-  para gau, az7rb para crt.sh, UnaPibaGeek para ctfr, Josue87 para analyticsrelationships y
-  glebarez para cero). El script crea un
+  para gau, six2dez para reconftw, az7rb para crt.sh, UnaPibaGeek para ctfr, Josue87 para
+  analyticsrelationships y glebarez para cero). El tooltip de ReconFTW incluye además el aviso
+  exacto: `*CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de
+  denegación de servicio.` El script crea un
   tooltip flotante que se
   muestra con `mouseenter`/`focus` y se oculta con `mouseleave`/`blur`; también sigue al ratón
   con `mousemove`. Estilo: `.module-tooltip`, inspirado en el tooltip de nmap-atlas.
@@ -211,7 +262,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Clasificación: `cero` y `analyticsrelationships` rápidos (consultas <1-1 s), `shuffledns` y
   `ctfr` normales (fuerza bruta DNS sobre una wordlist pequeña y consulta a crt.sh),
   `katana` extremadamente lento
-  (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya en cada proveedor;
+  (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya en cada proveedor y
+  `reconftw` extremadamente lento (framework completo);
   `alterx + dnsx` varía según los subdominios semilla
   (hasta 5 pasadas iterativas con `alterx` y `dnsx`) y `crt.sh + httpx` varía según cuántos
   hosts haya que probar. La categoría `lento` sigue disponible
@@ -219,8 +271,18 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Los botones de selección son switches: si ya están todos marcados, otra pulsación los
   desmarca; el estado se refleja con la clase `active` y se sincroniza con los checkboxes.
 - `analyticsrelationships` usa `--url https://<target> --chain-mode` y filtra avisos/ANSI.
-- Los binarios se instalan desde `install/fedora.sh` con Go (`resolvalid`, `shuffledns`,
-  `analyticsrelationships`, `cero`, `katana`, `gau` v2, `unfurl`, `alterx`, `dnsx`, `httpx` y
-  `crt.sh` v3), Python 3 con `requests` (`ctfr`, instalado como ejecutable) y make
-  (`massdns`).
+- Los binarios se instalan desde `install/fedora.sh` o `install/ubuntu.sh` con Go (`resolvalid`,
+  `shuffledns`, `analyticsrelationships`, `cero`, `katana`, `gau` v2, `unfurl`, `alterx`, `dnsx`,
+  `httpx` y `crt.sh` v3), Python 3 con `requests` (`ctfr`, instalado como ejecutable), make
+  (`massdns`) y un clon de `https://github.com/six2dez/reconftw` en `~/reconftw` con
+  `./install.sh --verbose`. `AnalyticsRelationships` se clona en `~/recon-tools`, nunca dentro
+  del repo, para no dejar un submódulo sucio que impida hacer push.
+- `install/ubuntu.sh` instala primero las dependencias de Ubuntu (`build-essential`, `curl`,
+  `git`, `make`, `python3`, `python3-pip`, `python3-venv`) y luego Go estable desde
+  `https://go.dev/VERSION?m=text` en `/usr/local/go` según la arquitectura (`amd64`, `arm64` o
+  `386`). Exporta `/usr/local/go/bin` y `~/go/bin` en el propio script y los añade a `~/.profile`
+  de forma idempotente. `ctfr` se instala en un venv de `~/recon-tools/ctfr-venv` con un wrapper
+  en `~/go/bin/ctfr` para evitar el error `externally-managed-environment` de pip en Ubuntu
+  recientes; todos los clones auxiliares quedan en `~/recon-tools`. `.gitignore` ignora además
+  un eventual `install/AnalyticsRelationships/` heredado de versiones anteriores del script.
 

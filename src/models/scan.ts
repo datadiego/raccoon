@@ -2,6 +2,12 @@ import type { ResultType } from "./classify";
 import { getResolvers, getSubdomains } from "./db";
 
 const wordlistPath = `${import.meta.dir}/../../wordlist.txt`;
+const reconFtwDir = `${Bun.env.HOME ?? ""}/reconftw`;
+
+/** Ruta del script de ReconFTW; se comprueba como archivo, no como binario del PATH. */
+export function reconFtwScriptPath(): string {
+  return `${reconFtwDir}/reconftw.sh`;
+}
 
 export class ScanError extends Error {}
 
@@ -29,7 +35,8 @@ async function execute(
   cmd: string[],
   label: string,
   input?: string,
-  env?: Record<string, string>
+  env?: Record<string, string>,
+  cwd?: string
 ): Promise<string> {
   let process;
   try {
@@ -39,6 +46,7 @@ async function execute(
       stdout: "pipe",
       stderr: "pipe",
       ...(env ? { env: { ...Bun.env, ...env } } : {}),
+      ...(cwd ? { cwd } : {}),
     });
   } catch {
     throw new Error(`No se encontró el binario ${cmd[0]} (${label}).`);
@@ -74,6 +82,15 @@ async function execute(
 async function saveOutput(module: string, results: string[]): Promise<void> {
   const outputPath = `${import.meta.dir}/../../data/${module}-output.txt`;
   await Bun.write(outputPath, results.length ? results.join("\n") + "\n" : "");
+}
+
+async function readLines(path: string): Promise<string[]> {
+  const file = Bun.file(path);
+  if (!(await file.exists())) return [];
+  return (await file.text())
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
+    .filter(Boolean);
 }
 
 /** Ejecuta shuffledns en modo bruteforce con los resolvers validados. */
@@ -234,6 +251,49 @@ export async function runGau(target: string): Promise<string[]> {
   }
 }
 
+/**
+ * Ejecuta el framework completo de ReconFTW y recoge sus subdominios y URLs.
+ * Equivale a: cd ~/reconftw && ./reconftw.sh -d target.com -r
+ */
+export async function runReconFtw(target: string): Promise<string[]> {
+  const script = reconFtwScriptPath();
+  if (!(await Bun.file(script).exists())) {
+    throw new Error(
+      "No se encontró ReconFTW. Clona el repositorio en ~/reconftw y ejecuta ./install.sh."
+    );
+  }
+
+  await execute(
+    [script, "-d", target, "-r"],
+    "reconftw",
+    undefined,
+    undefined,
+    reconFtwDir
+  );
+
+  const root = `${reconFtwDir}/Recon/${target}`;
+  const subdomains = (await readLines(`${root}/subdomains/subdomains.txt`))
+    .map((line) => line.toLowerCase().replace(/^\*\./, ""))
+    .filter((line) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(line));
+
+  const urls = [
+    ...(await readLines(`${root}/webs/webs_all.txt`)),
+    ...(await readLines(`${root}/webs/url_extract.txt`)),
+  ].filter((line) => /^https?:\/\//i.test(line))
+    .filter((line) => {
+      try {
+        const url = new URL(line);
+        return url.protocol === "http:" || url.protocol === "https:";
+      } catch {
+        return false;
+      }
+    });
+
+  const results = [...new Set([...subdomains, ...urls])];
+  await saveOutput("reconftw", results);
+  return results;
+}
+
 const MAX_ALTERX_PASSES = 5;
 const ALTERX_LIMIT = 1000;
 
@@ -387,6 +447,8 @@ export const scanModules: Record<
   cero: { resultType: "domain", run: runCero },
   katana: { resultType: "domain", run: runKatana },
   gau: { resultType: "url", run: runGau },
+  // ReconFTW produce sobre todo subdominios, pero también URLs; saveScan clasifica cada hallazgo.
+  reconftw: { resultType: "subdomain", run: runReconFtw },
   alterx: { resultType: "subdomain", run: runAlterx },
   crtsh: { resultType: "subdomain", run: runCrtSh },
   ctfr: { resultType: "subdomain", run: runCtfr },
@@ -399,12 +461,26 @@ export const moduleBinaries: Record<string, string[]> = {
   cero: ["cero"],
   katana: ["katana", "unfurl"],
   gau: ["gau"],
+  reconftw: ["~/reconftw/reconftw.sh"],
   alterx: ["alterx", "dnsx"],
   crtsh: ["crt.sh", "httpx"],
   ctfr: ["ctfr"],
 };
 
-/** Devuelve los binarios del módulo que no están en el PATH. */
-export function missingBinaries(module: string): string[] {
-  return (moduleBinaries[module] ?? []).filter((binary) => !Bun.which(binary));
+/** Comprueba un binario del PATH o una ruta `~/...` escrita en el módulo. */
+async function binaryAvailable(binary: string): Promise<boolean> {
+  if (binary.startsWith("~/")) {
+    // Bun.file().exists() devuelve una Promise en esta versión de Bun.
+    return await Bun.file(`${Bun.env.HOME ?? ""}/${binary.slice(2)}`).exists();
+  }
+  return Bun.which(binary) !== null;
+}
+
+/** Devuelve los binarios o rutas del módulo que faltan. */
+export async function missingBinaries(module: string): Promise<string[]> {
+  const missing: string[] = [];
+  for (const binary of moduleBinaries[module] ?? []) {
+    if (!(await binaryAvailable(binary))) missing.push(binary);
+  }
+  return missing;
 }

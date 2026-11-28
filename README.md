@@ -6,14 +6,24 @@ tanto como informe agregado como por la salida de cada herramienta.
 
 ## Uso
 
-Necesitas Bun y los binarios en el `PATH`. En Fedora: `bash install/fedora.sh`.
+Necesitas Bun, los binarios en el `PATH` y ReconFTW en `~/reconftw`. En Fedora:
+`bash install/fedora.sh`. En Ubuntu: `bash install/ubuntu.sh`, que también instala Go
+(versión estable desde `go.dev`) y añade `/usr/local/go/bin` y `~/go/bin` a `~/.profile`.
 
 ```sh
 bun install
 bun run dev      # o: bun run start
 ```
 
-Abre http://localhost:3000/resolvers y pulsa **Validar**: el formulario ya trae
+Al arrancar se crea el usuario `raccoon` con contraseña `raccoon` si no existe. Las contraseñas
+se guardan hasheadas con Argon2id (`Bun.password.hash`) en la tabla `users` y las sesiones en
+`sessions` (token aleatorio, HttpOnly, `SameSite=Lax`, 7 días). Sin sesión iniciada no se sirve
+nada: cualquier página redirige a `/login` y cualquier ruta `/api/` responde `401`, incluido
+`/success.mp3`. El botón **Salir** del header cierra la sesión. En **Configuración** se puede
+cambiar la contraseña indicando la actual, la nueva y repitiéndola.
+
+Abre http://localhost:3000, inicia sesión con `raccoon` / `raccoon` y pulsa **Validar** en
+`/resolvers`: el formulario ya trae
 por defecto `https://github.com/takuya/public_dns_list/blob/master/public_dns_ip_list.txt`.
 La lista debe contener direcciones IP, una por línea. Las URLs de GitHub con
 `/blob/` se convierten automáticamente a `raw.githubusercontent.com`.
@@ -25,26 +35,32 @@ resolvalid -u <url> -o <archivo temporal> -to 5s
 ```
 
 Los resultados se guardan en la tabla `resolvers` de `data/raccoon.sqlite`.
-El esquema vive en `db/schema.sql` y `db/init.ts` recrea la base al arrancar el
-servidor si el archivo no existe (también se puede ejecutar con `bun run db:init`).
+El esquema vive en `db/schema.sql` y `db/init.ts` lo aplica al arrancar el servidor y
+crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 
 ## Estructura (MVC)
 
 - `db/`: esquema SQL e inicialización de la base.
-- `src/models/`: persistencia en SQLite y lógica de los módulos de escaneo.
+- `src/models/`: persistencia en SQLite, autenticación y lógica de los módulos de escaneo.
 - `src/views/`: HTML y estilos.
 - `src/controllers/`: manejo de peticiones y respuestas.
 - `src/index.ts`: enrutador con Hono.
 
 ## Rutas
 
-- `GET /resolvers`, `/scan`, `/resultados`, `/resultados/:id`: interfaz HTML.
+- `GET /login`: pantalla de acceso (única pública junto a `POST /api/login`).
+- `POST /api/login` con `{ "username": "raccoon", "password": "raccoon" }`: verifica el hash y
+  devuelve la cookie `raccoon_session`.
+- `POST /api/logout`: borra la sesión y la cookie.
+- `POST /api/password` con `{ "currentPassword", "newPassword", "confirmPassword" }`: cambia la
+  contraseña del usuario; la sesión actual sigue abierta.
+- `GET /resolvers`, `/scan`, `/resultados`, `/resultados/:id`, `/configuracion`: interfaz HTML.
 - `POST /api/resolvers/validate` con `{ "url": "..." }`: valida y guarda.
 - `GET /api/resolvers`: lista los resolvers guardados.
 - `DELETE /api/resolvers`: vacía la lista.
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["shuffledns"] }`: crea el informe
   y lanza los módulos en segundo plano (`shuffledns`, `alterx`, `crtsh`, `ctfr`,
-  `analyticsrelationships`, `cero`, `katana` y `gau`); responde enseguida con
+  `analyticsrelationships`, `cero`, `katana`, `gau` y `reconftw`); responde enseguida con
   `{ "groupId", "target", "modules" }`.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
   resultados parciales.
@@ -58,8 +74,9 @@ servidor si el archivo no existe (también se puede ejecutar con `bun run db:ini
 ## Scan
 
 En `/scan` hay un input de dominio arriba, un botón **Scan** y los módulos con checkbox. Los
-módulos cuyos binarios están instalados aparecen marcados por defecto; los que faltan se muestran
-en gris y no se pueden marcar (el tooltip indica qué binario falta).
+módulos disponibles aparecen marcados por defecto; los que faltan se muestran en gris y no se
+pueden marcar (el tooltip indica qué binario o ruta falta). La comprobación cubre tanto binarios
+del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`.
 Al pasar el ratón (o al enfocar con el teclado) cada módulo muestra una descripción de qué
 hace, basada en los repositorios originales de las herramientas, y una indicación de su
 velocidad con un color distinto para cada categoría: **rápido** (verde), **normal** (rosa),
@@ -67,13 +84,19 @@ velocidad con un color distinto para cada categoría: **rápido** (verde), **nor
 La clasificación actual es: `cero` y `analyticsrelationships` rápidos; `shuffledns` y `ctfr`
 normales (fuerza bruta sobre la wordlist editable y consulta a crt.sh respectivamente);
 `katana` extremadamente lento (crawling);
-`gau` varía según cuántas URLs históricas haya en cada proveedor; y
+`gau` varía según cuántas URLs históricas haya en cada proveedor;
+`reconftw` extremadamente lento (framework completo); y
 `alterx + dnsx` y `crt.sh + httpx` varían según los subdominios semilla, las pasadas iterativas
 o cuántos hosts haya que probar.
 
+Si un módulo falla, su error se guarda en su propia fila del informe y la cola sigue con los
+demás módulos. El lanzamiento termina con el badge **Error**, pero conserva todos los hallazgos
+obtenidos; los fallos se ven en **Errores** del Informe, en el bloque Raw del módulo y en el nodo
+correspondiente de `/scan`.
+
 Debajo de los módulos hay un esquema de nodos con el estilo de nmap-atlas que se actualiza al
 marcar o desmarcar checkboxes: cada herramienta aparece numerada en el orden real de ejecución
-(subdominios en rosa, dominios en verde y crawlers en azul), con un icono SVG según el tipo en
+(subdominios en rosa, dominios en verde, crawlers en azul y `reconftw` en amarillo), con un icono SVG según el tipo en
 lugar de iniciales. Los nodos se colocan en rejilla: todas las filas van de
 izquierda a derecha y el salto a la fila siguiente es un único enlace de retorno que baja por la
 derecha, cruza por el hueco entre filas y entra por la izquierda. Así se aprovecha el espacio
@@ -120,6 +143,21 @@ Common Crawl y URLScan, y las guarda completas y deduplicadas en `data/gau-outpu
 gau --threads 5 target.com --o gauoutput.txt
 ```
 
+### ReconFTW
+
+*CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de denegación de servicio.
+
+- [Repositorio](https://github.com/six2dez/reconftw)
+
+```bash
+./reconftw.sh -d target.com -r
+```
+
+El módulo ejecuta ese comando desde `~/reconftw` y lee la carpeta que ReconFTW crea en
+`~/reconftw/Recon/<target>`. Importa los subdominios de `subdomains/subdomains.txt` y las URLs de
+`webs/webs_all.txt` y `webs/url_extract.txt`, deduplicadas y conservadas tal cual en el caso de
+las URLs; todo se guarda en `data/reconftw-output.txt`.
+
 El módulo `alterx` toma como semilla los subdominios ya guardados para el objetivo y genera
 permutaciones, que `dnsx` resuelve para quedarse con las activas:
 
@@ -159,7 +197,8 @@ La salida de cada módulo se muestra en la página, se guarda en
 `data/<modulo>-output.txt` y cada escaneo se registra en la tabla `scans` de SQLite con su
 target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
 (`shuffledns`, `alterx`, `crtsh` y `ctfr` → subdominios, `analyticsrelationships`, `cero` y
-`katana` → dominios; `katana` también produce URLs del crawl, y `gau` → URLs) y se guarda en
+`katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs y `reconftw`
+→ subdominios y URLs) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
 `domain`, `subdomain` o `url` (las URLs conservan mayúsculas, query y fragmentos). En
 `/resultados` aparece una entrada por lanzamiento (target y hora) con el informe total de todos
@@ -188,4 +227,5 @@ bloque por herramienta en orden de ejecución (`id ASC`), con `Dominios:`, `Subd
 poder compartirlo; los textos se construyen con `textContent`, sin inyectar HTML.
 La wordlist por defecto es `wordlist.txt` (editable). Requiere `shuffledns`, `massdns`,
 `analyticsrelationships`, `cero`, `katana`, `gau`, `unfurl`, `alterx`, `dnsx`, `crt.sh`, `httpx`,
-`ctfr` y Python 3 con `requests`.
+`ctfr`, Python 3 con `requests` y ReconFTW clonado en `~/reconftw` (lo instala
+`install/fedora.sh`).
