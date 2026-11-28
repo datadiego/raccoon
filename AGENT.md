@@ -48,8 +48,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 ### Autenticación
 - Sin sesión no se sirve nada: el middleware global de `src/index.ts` redirige cualquier HTML a
   `/login` y responde `401` a cualquier `/api/`; `GET /success.mp3` también queda protegido.
-  Solo `GET /login` y `POST /api/login` son públicos; `/login` con sesión válida redirige a
-  `/resolvers`.
+  Solo `GET /login`, `GET /logo.png` y `POST /api/login` son públicos; `/login` con sesión válida
+  redirige a `/resolvers`.
 - `POST /api/login` valida con `Bun.password.verify`, crea un token aleatorio en `sessions` y
   devuelve la cookie `raccoon_session` (HttpOnly, SameSite=Lax, Max-Age de 7 días). Las sesiones
   caducadas se descartan al crear una nueva.

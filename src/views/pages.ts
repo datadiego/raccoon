@@ -386,13 +386,9 @@ const styles = `
   }
   .login-card {
     width: 100%; max-width: 380px; padding: 26px;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 14px; box-shadow: var(--shadow);
   }
-  .login-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-  .login-brand .brand-mark { width: 38px; height: 38px; }
-  .login-brand h1 { margin: 0; font-size: 17px; color: var(--text-strong); }
-  .login-brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .login-brand { display: flex; justify-content: center; margin-bottom: 26px; }
+  .login-logo { width: 180px; height: 180px; object-fit: contain; }
   .login-card label {
     display: block; margin-bottom: 12px; font-size: 12px; color: var(--text-soft);
   }
@@ -1545,8 +1541,7 @@ export function loginPage(): string {
   <div class="login-shell">
     <form id="login-form" class="login-card">
       <div class="login-brand">
-        <span class="brand-mark">R</span>
-        <div><h1>raccoon</h1></div>
+        <img class="login-logo" src="/logo.png" alt="raccoon">
       </div>
       <label>Usuario
         <input id="login-username" class="input" name="username" type="text" autocomplete="username" required autofocus>

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import * as assets from "./controllers/assets";
 import * as auth from "./controllers/auth";
 import * as audio from "./controllers/audio";
 import * as pages from "./controllers/pages";
@@ -14,7 +15,7 @@ app.use("*", async (c, next) => {
   const path = c.req.path;
   const user = sessionUser(readSessionToken(c.req.header("cookie")));
 
-  if (path === "/login" || path === "/api/login") {
+  if (path === "/login" || path === "/api/login" || path === "/logo.png") {
     if (path === "/login" && user) return c.redirect("/resolvers");
     await next();
     return;
@@ -31,6 +32,7 @@ app.use("*", async (c, next) => {
 });
 
 app.get("/login", auth.showLogin);
+app.get("/logo.png", assets.logo);
 app.post("/api/login", auth.login);
 app.post("/api/logout", auth.logout);
 app.post("/api/password", auth.changePassword);

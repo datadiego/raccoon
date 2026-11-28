@@ -48,7 +48,8 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 
 ## Rutas
 
-- `GET /login`: pantalla de acceso (única pública junto a `POST /api/login`).
+- `GET /login`: pantalla de acceso (pública, como `POST /api/login` y `GET /logo.png`, que sirve
+  el logo del login).
 - `POST /api/login` con `{ "username": "raccoon", "password": "raccoon" }`: verifica el hash y
   devuelve la cookie `raccoon_session`.
 - `POST /api/logout`: borra la sesión y la cookie.
