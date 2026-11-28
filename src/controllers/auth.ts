@@ -43,7 +43,7 @@ export async function login(c: Context) {
 export function logout(c: Context) {
   endSession(readSessionToken(c.req.header("cookie")));
   c.header("Set-Cookie", clearSessionCookie());
-  return c.json({ ok: true });
+  return c.redirect("/login");
 }
 
 export async function changePassword(c: Context) {

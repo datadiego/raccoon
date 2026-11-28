@@ -32,7 +32,7 @@ Al arrancar se crea el usuario `raccoon` con contraseña `raccoon` si no existe.
 se guardan hasheadas con Argon2id (`Bun.password.hash`) en la tabla `users` y las sesiones en
 `sessions` (token aleatorio, HttpOnly, `SameSite=Lax`, 7 días). Sin sesión iniciada no se sirve
 nada: cualquier página redirige a `/login` y cualquier ruta `/api/` responde `401`, incluido
-`/success.mp3`. El botón **Salir** del header cierra la sesión. En **Configuración** se puede
+`/success.mp3`. El enlace **Salir** del header cierra la sesión. En **Configuración** se puede
 cambiar la contraseña indicando la actual, la nueva y repitiéndola.
 
 Abre http://localhost:3000, inicia sesión con `raccoon` / `raccoon` y pulsa **Validar** en
@@ -61,11 +61,12 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 
 ## Rutas
 
-- `GET /login`: pantalla de acceso (pública, como `POST /api/login` y `GET /logo.png`, que sirve
-  el logo del login).
+- `GET /login`: pantalla de acceso (pública, como `POST /api/login`, `GET /logo.png` y
+  `GET /logo-minimal.png`, que sirven los logos del login y del header).
 - `POST /api/login` con `{ "username": "raccoon", "password": "raccoon" }`: verifica el hash y
   devuelve la cookie `raccoon_session`.
-- `POST /api/logout`: borra la sesión y la cookie.
+- `GET /logout`: borra la sesión y la cookie, y redirige a `/login`; es el enlace **Salir** del
+  header.
 - `POST /api/password` con `{ "currentPassword", "newPassword", "confirmPassword" }`: cambia la
   contraseña del usuario; la sesión actual sigue abierta.
 - `GET /resolvers`, `/scan`, `/resultados`, `/resultados/:id`, `/configuracion`: interfaz HTML.
@@ -74,7 +75,7 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `DELETE /api/resolvers`: vacía la lista.
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["shuffledns"] }`: crea el informe
   y lanza los módulos en segundo plano (`shuffledns`, `alterx`, `crtsh`, `ctfr`,
-  `analyticsrelationships`, `cero`, `katana`, `gau` y `reconftw`); responde enseguida con
+  `analyticsrelationships`, `cero`, `dig`, `whois`, `katana`, `gau` y `reconftw`); responde enseguida con
   `{ "groupId", "target", "modules" }`.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
   resultados parciales.
@@ -90,13 +91,16 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 En `/scan` hay un input de dominio arriba, un botón **Scan** y los módulos con checkbox. Los
 módulos disponibles aparecen marcados por defecto; los que faltan se muestran en gris y no se
 pueden marcar (el tooltip indica qué binario o ruta falta). La comprobación cubre tanto binarios
-del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`.
+del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`. Los grupos se organizan en dos
+bloques colapsables, **Reconocimiento horizontal** (Subdominios, Dominios, Crawlers e Integral) y
+**Reconocimiento vertical** (DNS), ambos abiertos por defecto.
 Al pasar el ratón (o al enfocar con el teclado) cada módulo muestra una descripción de qué
 hace, basada en los repositorios originales de las herramientas, y una indicación de su
 velocidad con un color distinto para cada categoría: **rápido** (verde), **normal** (rosa),
 **lento** (amarillo), **extremadamente lento** (rojo) y **varía dependiendo del sitio** (azul).
-La clasificación actual es: `cero` y `analyticsrelationships` rápidos; `shuffledns` y `ctfr`
-normales (fuerza bruta sobre la wordlist editable y consulta a crt.sh respectivamente);
+La clasificación actual es: `cero`, `analyticsrelationships` y `dig` rápidos; `shuffledns`, `ctfr`
+y `whois` normales (fuerza bruta sobre la wordlist editable, consulta a crt.sh y respuesta del
+servidor WHOIS respectivamente);
 `katana` extremadamente lento (crawling);
 `gau` varía según cuántas URLs históricas haya en cada proveedor;
 `reconftw` extremadamente lento (framework completo); y
@@ -110,7 +114,8 @@ correspondiente de `/scan`.
 
 Debajo de los módulos hay un esquema de nodos con el estilo de nmap-atlas que se actualiza al
 marcar o desmarcar checkboxes: cada herramienta aparece numerada en el orden real de ejecución
-(subdominios en rosa, dominios en verde, crawlers en azul y `reconftw` en amarillo), con un icono SVG según el tipo en
+(subdominios y `whois` en rosa, dominios en verde, `dig` en verde lima, crawlers en azul y
+`reconftw` en amarillo), con un icono SVG según el tipo en
 lugar de iniciales. Los nodos se colocan en rejilla: todas las filas van de
 izquierda a derecha y el salto a la fila siguiente es un único enlace de retorno que baja por la
 derecha, cruza por el hueco entre filas y entra por la izquierda. Así se aprovecha el espacio
@@ -130,6 +135,24 @@ El módulo `analyticsrelationships` ejecuta:
 ```sh
 analyticsrelationships --url https://<target> --chain-mode
 ```
+
+El módulo `dig` consulta los registros CNAME, MX, NS y SOA y se queda con los nombres de host
+que aparecen en ellos (descarta IPs y deduplica):
+
+```sh
+dig +short <target> CNAME
+dig +short <target> MX
+dig +short <target> NS
+dig +short <target> SOA
+```
+
+El módulo `whois` lee los servidores de nombres y el WHOIS de referencia:
+
+```sh
+whois <target>
+```
+
+Ambos guardan sus dominios en `data/dig-output.txt` y `data/whois-output.txt`.
 
 El módulo `cero` ejecuta:
 
@@ -210,8 +233,8 @@ hasta tres veces con esperas de 2 y 4 segundos antes de dar el error por definit
 La salida de cada módulo se muestra en la página, se guarda en
 `data/<modulo>-output.txt` y cada escaneo se registra en la tabla `scans` de SQLite con su
 target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
-(`shuffledns`, `alterx`, `crtsh` y `ctfr` → subdominios, `analyticsrelationships`, `cero` y
-`katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs y `reconftw`
+(`shuffledns`, `alterx`, `crtsh` y `ctfr` → subdominios, `analyticsrelationships`, `cero`, `dig`,
+`whois` y `katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs y `reconftw`
 → subdominios y URLs) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
 `domain`, `subdomain` o `url` (las URLs conservan mayúsculas, query y fragmentos). En
@@ -240,6 +263,9 @@ bloque por herramienta en orden de ejecución (`id ASC`), con `Dominios:`, `Subd
 (`?view=raw`) para
 poder compartirlo; los textos se construyen con `textContent`, sin inyectar HTML.
 La wordlist por defecto es `wordlist.txt` (editable). Requiere `shuffledns`, `massdns`,
-`analyticsrelationships`, `cero`, `katana`, `gau`, `unfurl`, `alterx`, `dnsx`, `crt.sh`, `httpx`,
-`ctfr`, Python 3 con `requests` y ReconFTW clonado en `~/reconftw` (lo instala
+`analyticsrelationships`, `cero`, `dig`, `whois`, `katana`, `gau`, `unfurl`, `alterx`, `dnsx`,
+`crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y ReconFTW clonado en `~/reconftw` (lo instala
 `install/fedora.sh`).
+
+En pantallas estrechas (≤720 px) las pestañas se ocultan y se abre un menú burger con los mismos
+enlaces y **Salir**; el header queda en 64 px y el logo de 100 px sobresale por debajo.

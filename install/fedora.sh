@@ -1,3 +1,5 @@
+sudo dnf install -y bind-utils whois
+
 go install github.com/mmarting/resolvalid@latest
 
 go install github.com/glebarez/cero@latest

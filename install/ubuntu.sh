@@ -11,7 +11,7 @@ run_sudo() {
 }
 
 run_sudo apt-get update
-run_sudo apt-get install -y build-essential curl git make python3 python3-pip python3-venv
+run_sudo apt-get install -y build-essential curl dnsutils git make python3 python3-pip python3-venv whois
 
 ARCH="$(dpkg --print-architecture)"
 case "$ARCH" in

@@ -60,29 +60,27 @@ const styles = `
   }
 
   .app-header {
-    height: 72px; display: flex; align-items: center; justify-content: space-between;
+    height: 64px; display: flex; align-items: center; justify-content: space-between;
     gap: 24px; padding: 0 28px; position: sticky; top: 0; z-index: 5;
     border-bottom: 1px solid var(--border-soft);
     background: rgba(var(--bg-rgb), .82); backdrop-filter: blur(12px);
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .brand-mark {
-    width: 40px; height: 40px; display: grid; place-items: center;
-    border-radius: 11px; font-weight: 700; color: var(--accent);
-    background: linear-gradient(145deg, var(--surface-3), var(--surface));
-    border: 1px solid var(--accent-dark); box-shadow: 0 0 24px rgba(var(--accent-rgb), .13);
+  .header-logo {
+    width: 100px; height: 100px; flex: 0 0 auto; object-fit: contain;
+    margin: -18px 0; position: relative; z-index: 2;
   }
-  .brand h1 { margin: 0; font-size: 17px; letter-spacing: -.02em; color: var(--text-strong); }
-  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-  .tabs { display: flex; gap: 6px; }
-  .tabs a {
+  .tabs {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px;
+  }
+  .tabs a, .logout-link {
     padding: 12px 18px; font-size: 13px; font-weight: 500; text-decoration: none;
     color: var(--muted); border-bottom: 2px solid transparent;
   }
-  .tabs a:hover { color: var(--text-soft); }
+  .tabs a:hover, .logout-link:hover { color: var(--text-soft); }
   .tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }
   .header-actions { display: flex; align-items: center; gap: 8px; }
-  .content { max-width: 900px; margin: 0 auto; padding: 28px 24px 48px; }
+  .content { max-width: 900px; margin: 0 auto; padding: 42px 24px 48px; }
   .page-title { margin: 0 0 20px; font-size: 20px; letter-spacing: -.02em; color: var(--text-strong); }
 
   .panel {
@@ -126,6 +124,21 @@ const styles = `
 
   .btn-sm { padding: 4px 9px; font-size: 11px; }
   .btn.active { color: var(--accent); border-color: var(--accent-dark); background: rgba(var(--accent-rgb), .1); }
+  .module-category { margin-bottom: 12px; }
+  .module-category:last-child { margin-bottom: 0; }
+  .module-category > summary {
+    display: flex; align-items: center; gap: 8px; padding: 8px 2px;
+    cursor: pointer; list-style: none; font-size: 13px; font-weight: 600;
+    color: var(--text-strong);
+  }
+  .module-category > summary::-webkit-details-marker { display: none; }
+  .module-category > summary::before {
+    content: "▸"; display: inline-block; color: var(--muted); font-size: 11px;
+    transition: transform .15s;
+  }
+  .module-category[open] > summary::before { transform: rotate(90deg); }
+  .module-category-note { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .module-category .module-grid { margin-top: 6px; }
   .module-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
   .module-group { padding: 14px; border-radius: 9px; border: 1px solid var(--border-soft); background: rgba(var(--surface-rgb), .55); }
   .module-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
@@ -213,6 +226,8 @@ const styles = `
   .flow-node.kind-domain .flow-icon { background: rgba(var(--teal-rgb), .12); color: var(--teal); }
   .flow-node.kind-crawler .flow-icon { background: rgba(var(--blue-rgb), .12); color: var(--blue); }
   .flow-node.kind-suite .flow-icon { background: rgba(250, 189, 47, .12); color: #fabd2f; }
+  .flow-node.kind-dns .flow-icon { background: rgba(var(--accent-rgb), .12); color: var(--accent); }
+  .flow-node.kind-whois .flow-icon { background: rgba(var(--pink-rgb), .12); color: var(--pink); }
   .flow-content { min-width: 0; flex: 1; }
   .flow-label {
     display: block; font-size: 12.5px; font-weight: 600;
@@ -401,6 +416,39 @@ const styles = `
   }
   .settings-form .input { width: 100%; margin-top: 6px; }
   .settings-form .btn-primary { margin-top: 4px; }
+
+  .menu-toggle {
+    display: none; width: 38px; height: 38px; flex: 0 0 auto;
+    flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .menu-toggle span {
+    width: 18px; height: 2px; border-radius: 2px; background: var(--text);
+    transition: transform .15s, opacity .15s;
+  }
+  .menu-toggle[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+  .menu-toggle[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+  .menu-toggle[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+  .tabs .logout-mobile { display: none; }
+
+  @media (max-width: 720px) {
+    .app-header { padding: 0 16px; gap: 12px; }
+    .menu-toggle { display: inline-flex; order: 3; margin-left: auto; }
+    .header-actions { display: none; }
+    .tabs {
+      display: none; position: absolute; top: calc(100% + 18px); left: 0; right: 0;
+      transform: none; flex-direction: column; gap: 0; z-index: 1;
+      padding: 8px 16px 14px; background: var(--bg);
+      border-bottom: 1px solid var(--border-soft); box-shadow: var(--shadow);
+    }
+    .tabs.open { display: flex; }
+    .tabs a {
+      width: 100%; padding: 12px 14px; text-align: left;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .tabs .logout-mobile { display: block; }
+    .content { padding: 42px 16px 48px; }
+  }
 `;
 
 function escapeAttr(value: string): string {
@@ -422,25 +470,40 @@ function layout(active: string, content: string): string {
 <body>
   <div class="app-shell">
     <header class="app-header">
-      <div class="brand">
-        <span class="brand-mark">R</span>
-        <div><h1>raccoon</h1><p>recon toolkit</p></div>
-      </div>
-      <nav class="tabs">${tab("resolvers", "Resolvers")}${tab("scan", "Scan")}${tab("resultados", "Resultados")}${tab("configuracion", "Configuración")}</nav>
+      <img class="header-logo" src="/logo-minimal.png" alt="raccoon">
+      <nav id="tabs" class="tabs">
+        ${tab("resolvers", "Resolvers")}${tab("scan", "Scan")}${tab("resultados", "Resultados")}${tab("configuracion", "Configuración")}
+        <a class="logout-mobile" href="/logout">Salir</a>
+      </nav>
       <div class="header-actions">
-        <button id="logout-button" class="btn btn-sm btn-ghost" type="button">Salir</button>
+        <a class="logout-link" href="/logout">Salir</a>
       </div>
+      <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="tabs">
+        <span></span><span></span><span></span>
+      </button>
     </header>
     <main class="content">${content}</main>
   </div>
   <script>
-    document.getElementById("logout-button")?.addEventListener("click", async () => {
-      try {
-        const response = await fetch("/api/logout", { method: "POST" });
-        if (!response.ok) throw new Error("No se pudo cerrar la sesión.");
-      } finally {
-        window.location.href = "/login";
-      }
+    const menuToggle = document.getElementById("menu-toggle");
+    const tabs = document.getElementById("tabs");
+
+    function closeMenu() {
+      tabs.classList.remove("open");
+      menuToggle.setAttribute("aria-expanded", "false");
+    }
+
+    menuToggle.addEventListener("click", () => {
+      const open = tabs.classList.toggle("open");
+      menuToggle.setAttribute("aria-expanded", String(open));
+    });
+
+    tabs.addEventListener("click", (event) => {
+      if (event.target.closest("a")) closeMenu();
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!tabs.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
     });
   </script>
 </body>
@@ -569,6 +632,8 @@ function scanScript(): string {
     crtsh: { label: "crt.sh + httpx", subtitle: "Certificate Transparency", kind: "subdomain" },
     ctfr: { label: "ctfr", subtitle: "crt.sh HTTPS", kind: "subdomain" },
     analyticsrelationships: { label: "analyticsrelationships", subtitle: "ID de Analytics", kind: "domain" },
+    dig: { label: "dig", subtitle: "registros DNS", kind: "dns" },
+    whois: { label: "whois", subtitle: "datos de registro", kind: "whois" },
     cero: { label: "cero", subtitle: "certificados TLS", kind: "domain" },
     katana: { label: "katana", subtitle: "crawl + URLs", kind: "crawler" },
     gau: { label: "gau", subtitle: "URLs históricas", kind: "crawler" },
@@ -605,6 +670,17 @@ function scanScript(): string {
       { tag: "path", d: "M12 3 4.5 6v5.5c0 4.6 3 7.9 7.5 9.5 4.5-1.6 7.5-4.9 7.5-9.5V6L12 3Z" },
       { tag: "circle", cx: 12, cy: 11.5, r: 2.5 },
       { tag: "path", d: "M12 14v3" },
+    ],
+    dns: [
+      { tag: "path", d: "M20 6c0 1.7-3.6 3-8 3S4 7.7 4 6s3.6-3 8-3 8 1.3 8 3Z" },
+      { tag: "path", d: "M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" },
+      { tag: "path", d: "M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" },
+    ],
+    whois: [
+      { tag: "path", d: "M6 3h8l4 4v14H6z" },
+      { tag: "path", d: "M14 3v4h4" },
+      { tag: "circle", cx: 12, cy: 14, r: 3 },
+      { tag: "path", d: "m14.2 16.2 2.8 2.8" },
     ],
   };
 
@@ -978,41 +1054,57 @@ export async function scanPage(): Promise<string> {
 </section>
 <section class="panel">
   <h2 class="panel-title">Módulos <button id="select-all" class="btn btn-sm btn-ghost" type="button">Escaneo completo</button></h2>
-  <div class="module-grid">
-    <div class="module-group" data-module-section>
-      <div class="module-group-head">
-        <h3>Subdominios</h3>
-        <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+  <details class="module-category" open>
+    <summary>Reconocimiento horizontal <span class="module-category-note">superficie del objetivo</span></summary>
+    <div class="module-grid">
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
+          <h3>Subdominios</h3>
+          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+        </div>
+        ${await moduleCheckbox("shuffledns", "shuffledns", "Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados.", "normal")}
+        ${await moduleCheckbox("alterx", "alterx + dnsx", "Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos.", "varía dependiendo del sitio")}
+        ${await moduleCheckbox("crtsh", "crt.sh + httpx", "Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden.", "varía dependiendo del sitio")}
+        ${await moduleCheckbox("ctfr", "ctfr", "Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta.", "normal")}
       </div>
-      ${await moduleCheckbox("shuffledns", "shuffledns", "Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados.", "normal")}
-      ${await moduleCheckbox("alterx", "alterx + dnsx", "Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos.", "varía dependiendo del sitio")}
-      ${await moduleCheckbox("crtsh", "crt.sh + httpx", "Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden.", "varía dependiendo del sitio")}
-      ${await moduleCheckbox("ctfr", "ctfr", "Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta.", "normal")}
-    </div>
-    <div class="module-group" data-module-section>
-      <div class="module-group-head">
-        <h3>Dominios</h3>
-        <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
+          <h3>Dominios</h3>
+          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+        </div>
+        ${await moduleCheckbox("analyticsrelationships", "analyticsrelationships", "Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID.", "rápido")}
+        ${await moduleCheckbox("cero", "cero", "Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos.", "rápido")}
       </div>
-      ${await moduleCheckbox("analyticsrelationships", "analyticsrelationships", "Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID.", "rápido")}
-      ${await moduleCheckbox("cero", "cero", "Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos.", "rápido")}
-    </div>
-    <div class="module-group" data-module-section>
-      <div class="module-group-head">
-        <h3>Crawlers</h3>
-        <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
+          <h3>Crawlers</h3>
+          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+        </div>
+        ${await moduleCheckbox("katana", "katana", "Rastrea el sitio (JavaScript, robots.txt y sitemap.xml), extrae con unfurl los dominios únicos y conserva también todas las URLs del crawl.", "extremadamente lento")}
+        ${await moduleCheckbox("gau", "gau", "Recupera con gau las URLs históricas del dominio desde AlienVault OTX, Wayback Machine, Common Crawl y URLScan, usando 5 hilos.", "varía dependiendo del sitio")}
       </div>
-      ${await moduleCheckbox("katana", "katana", "Rastrea el sitio (JavaScript, robots.txt y sitemap.xml), extrae con unfurl los dominios únicos y conserva también todas las URLs del crawl.", "extremadamente lento")}
-      ${await moduleCheckbox("gau", "gau", "Recupera con gau las URLs históricas del dominio desde AlienVault OTX, Wayback Machine, Common Crawl y URLScan, usando 5 hilos.", "varía dependiendo del sitio")}
-    </div>
-    <div class="module-group" data-module-section>
-      <div class="module-group-head">
-        <h3>Integral</h3>
-        <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
+          <h3>Integral</h3>
+          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+        </div>
+        ${await moduleCheckbox("reconftw", "ReconFTW", "Ejecuta el framework completo de ReconFTW con ./reconftw.sh -d target.com -r y recoge sus subdominios y URLs. *CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de denegación de servicio. Repositorio: https://github.com/six2dez/reconftw", "extremadamente lento")}
       </div>
-      ${await moduleCheckbox("reconftw", "ReconFTW", "Ejecuta el framework completo de ReconFTW con ./reconftw.sh -d target.com -r y recoge sus subdominios y URLs. *CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de denegación de servicio. Repositorio: https://github.com/six2dez/reconftw", "extremadamente lento")}
     </div>
-  </div>
+  </details>
+  <details class="module-category" open>
+    <summary>Reconocimiento vertical <span class="module-category-note">detalle del objetivo</span></summary>
+    <div class="module-grid">
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
+          <h3>DNS</h3>
+          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+        </div>
+        ${await moduleCheckbox("dig", "dig", "Consulta con dig los registros CNAME, MX, NS y SOA del objetivo y recoge los nombres de host que aparecen en ellos.", "rápido")}
+        ${await moduleCheckbox("whois", "whois", "Consulta el registro WHOIS del objetivo y extrae los servidores de nombres y el WHOIS de referencia; útil para encontrar otros dominios relacionados.", "normal")}
+      </div>
+    </div>
+  </details>
 </section>
 <section class="panel">
   <h2 class="panel-title">Orden de ejecución <span id="flow-count" class="flow-count"></span></h2>

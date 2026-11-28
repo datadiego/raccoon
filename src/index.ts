@@ -15,7 +15,12 @@ app.use("*", async (c, next) => {
   const path = c.req.path;
   const user = sessionUser(readSessionToken(c.req.header("cookie")));
 
-  if (path === "/login" || path === "/api/login" || path === "/logo.png") {
+  if (
+    path === "/login" ||
+    path === "/api/login" ||
+    path === "/logo.png" ||
+    path === "/logo-minimal.png"
+  ) {
     if (path === "/login" && user) return c.redirect("/resolvers");
     await next();
     return;
@@ -33,8 +38,9 @@ app.use("*", async (c, next) => {
 
 app.get("/login", auth.showLogin);
 app.get("/logo.png", assets.logo);
+app.get("/logo-minimal.png", assets.logoMinimal);
 app.post("/api/login", auth.login);
-app.post("/api/logout", auth.logout);
+app.get("/logout", auth.logout);
 app.post("/api/password", auth.changePassword);
 
 app.get("/", pages.redirectToResolvers);

@@ -160,6 +160,50 @@ export async function runAnalyticsRelationships(target: string): Promise<string[
   return results;
 }
 
+/** Normaliza tokens de salida de herramientas DNS/WHOIS a nombres de host. */
+function hostnamesFromOutput(stdout: string): string[] {
+  return stdout
+    .replace(/\u001b\[[0-9;]*m/g, "")
+    .split(/\r?\n/)
+    .flatMap((line) => line.trim().split(/\s+/))
+    .map((token) => token.replace(/^\*+\./, "").replace(/\.$/, "").toLowerCase())
+    .filter((token) => token.includes("."))
+    .filter((token) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(token))
+    .filter((token) => !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(token));
+}
+
+/** Consulta los registros CNAME, MX, NS y SOA del target con dig. */
+export async function runDig(target: string): Promise<string[]> {
+  const outputs = await Promise.all(
+    ["CNAME", "MX", "NS", "SOA"].map((record) =>
+      execute(["dig", "+short", target, record], "dig")
+    )
+  );
+
+  const results = [...new Set(hostnamesFromOutput(outputs.join("\n")))];
+  await saveOutput("dig", results);
+  return results;
+}
+
+/** Lee los servidores de nombres y el WHOIS de referencia del target con whois. */
+export async function runWhois(target: string): Promise<string[]> {
+  const stdout = await execute(["whois", target], "whois");
+  const values = stdout
+    .split(/\r?\n/)
+    .filter((line) =>
+      /^\s*(Name Server|Registrar WHOIS Server|Whois Server|ReferralServer)\s*:/i.test(line)
+    )
+    .map((line) => line.replace(/^[^:]+:\s*/, "").trim())
+    .flatMap((value) => value.split(/\s+/))
+    .map((value) =>
+      value.replace(/^(?:r?whois):\/\//i, "").replace(/:\d+$/, "").replace(/:$/, "")
+    );
+
+  const results = [...new Set(hostnamesFromOutput(values.join("\n")))];
+  await saveOutput("whois", results);
+  return results;
+}
+
 /** Extrae dominios de los certificados TLS del target con cero. */
 export async function runCero(target: string): Promise<string[]> {
   const stdout = await execute(["cero", "-d", target], "cero");
@@ -444,6 +488,8 @@ export const scanModules: Record<
 > = {
   shuffledns: { resultType: "subdomain", run: runShuffleDns },
   analyticsrelationships: { resultType: "domain", run: runAnalyticsRelationships },
+  dig: { resultType: "domain", run: runDig },
+  whois: { resultType: "domain", run: runWhois },
   cero: { resultType: "domain", run: runCero },
   katana: { resultType: "domain", run: runKatana },
   gau: { resultType: "url", run: runGau },
@@ -458,6 +504,8 @@ export const scanModules: Record<
 export const moduleBinaries: Record<string, string[]> = {
   shuffledns: ["shuffledns", "massdns"],
   analyticsrelationships: ["analyticsrelationships"],
+  dig: ["dig"],
+  whois: ["whois"],
   cero: ["cero"],
   katana: ["katana", "unfurl"],
   gau: ["gau"],

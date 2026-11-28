@@ -21,7 +21,10 @@ Los servidores dns validos deben almacenarse en sqlite.
   incluidos; sin frameworks ni dependencias de frontend.
 - Textos de interfaz y mensajes de error en español.
 - Estilo visual inspirado en `~/Documentos/nmap-atlas`: paleta Gruvbox, Inter/DM Mono,
-  cabecera con marca, tabs subrayadas y paneles con borde suave.
+  cabecera con el logo `logo-minimal.png`, tabs subrayadas y paneles con borde suave. En móvil
+  (≤720 px) las tabs se ocultan y `#menu-toggle` despliega `#tabs` con los enlaces y **Salir**;
+  el header mide 64 px y el logo de 100 px sobresale 36 px por debajo (`margin-bottom`), con el
+  contenido separado para que no se solape.
 
 ### Estructura (MVC)
 - `db/schema.sql`: única fuente de verdad de las tablas. Todo cambio de esquema se hace
@@ -48,13 +51,15 @@ Los servidores dns validos deben almacenarse en sqlite.
 ### Autenticación
 - Sin sesión no se sirve nada: el middleware global de `src/index.ts` redirige cualquier HTML a
   `/login` y responde `401` a cualquier `/api/`; `GET /success.mp3` también queda protegido.
-  Solo `GET /login`, `GET /logo.png` y `POST /api/login` son públicos; `/login` con sesión válida
-  redirige a `/resolvers`.
+  Solo `GET /login`, `GET /logo.png`, `GET /logo-minimal.png` y `POST /api/login` son públicos;
+  `/login` con sesión válida redirige a `/resolvers`.
 - `POST /api/login` valida con `Bun.password.verify`, crea un token aleatorio en `sessions` y
   devuelve la cookie `raccoon_session` (HttpOnly, SameSite=Lax, Max-Age de 7 días). Las sesiones
   caducadas se descartan al crear una nueva.
-- `POST /api/logout` elimina la sesión y envía la cookie con `Max-Age=0`. El botón **Salir** del
-  header llama a esa ruta y vuelve a `/login`.
+- `GET /logout` elimina la sesión, envía la cookie con `Max-Age=0` y redirige a `/login`. En el
+  header **Salir** es un `<a>` con el mismo estilo que las pestañas (no un botón ni una llamada
+  `fetch`): uno en `.header-actions` para escritorio y otro `.logout-mobile` dentro de `#tabs` para
+  el desplegable. Al pulsar cualquier enlace de `#tabs` se cierra el menú móvil.
 - `loginPage()` en `src/views/pages.ts` es una pantalla independiente (sin tabs) con el mismo
   estilo Gruvbox; su formulario envía JSON y muestra errores en español con `textContent`.
 - La pestaña `/configuracion` añade la sección **Contraseña**: pide la actual, la nueva y su
@@ -90,8 +95,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `src/models/scan.ts` define `scanModules` con el tipo de resultado de cada módulo:
   `shuffledns` → `subdomain`, `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
-  `katana` → `domain` (y además URLs del crawl), `gau` → `url` y `reconftw` → `subdomain`
-  (y además URLs; `saveScan` clasifica cada hallazgo).
+  `dig` → `domain`, `whois` → `domain`, `katana` → `domain` (y además URLs del crawl),
+  `gau` → `url` y `reconftw` → `subdomain` (y además URLs; `saveScan` clasifica cada hallazgo).
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
@@ -230,9 +235,13 @@ Los servidores dns validos deben almacenarse en sqlite.
   llama a `preventDefault()` y `stopPropagation()` para no plegar el bloque. Todo se construye
   con `replaceChildren`/`textContent`, sin inyectar HTML. La vista sigue recargando cada 1,5 s
   mientras `report.status === "running"`.
-- Los módulos se agrupan en cuatro secciones en `/scan` (Subdominios, Dominios, Crawlers con
-  `katana` y `gau`, e Integral con `reconftw`), cada una con un botón **Seleccionar todos** junto a
-  su título; el botón global se llama **Escaneo completo**. Los checkboxes nacen marcados solo si
+- Los módulos se agrupan en cinco secciones en `/scan` (Subdominios, Dominios, DNS con `dig` y
+  `whois`, Crawlers con `katana` y `gau`, e Integral con `reconftw`), cada una con un botón
+  **Seleccionar todos** junto a su título; el botón global se llama **Escaneo completo**. Las
+  secciones se envuelven en dos `<details class="module-category" open>`: **Reconocimiento
+  horizontal** conserva Subdominios, Dominios, Crawlers e Integral, y **Reconocimiento vertical**
+  contiene DNS. Ambos arrancan abiertos y el chevron se dibuja con `::before` ocultando el marker
+  nativo. Los checkboxes nacen marcados solo si
   sus binarios están disponibles: `missingBinaries()` es `async`, usa `Bun.which` sobre
   `moduleBinaries` y **espera** `Bun.file().exists()` para las rutas que empiezan por `~/` (como
   `~/reconftw/reconftw.sh`); en esta versión de Bun `exists()` devuelve una Promise, así que una
@@ -271,14 +280,22 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Los botones de selección son switches: si ya están todos marcados, otra pulsación los
   desmarca; el estado se refleja con la clase `active` y se sincroniza con los checkboxes.
 - `analyticsrelationships` usa `--url https://<target> --chain-mode` y filtra avisos/ANSI.
+- `dig` ejecuta cuatro consultas `dig +short <target> CNAME|MX|NS|SOA` sin shell. Un helper
+  `hostnamesFromOutput()` limpia ANSI, parte por espacios, quita el punto final y los wildcards,
+  descarta IPs y deduplica; guarda los nombres en `data/dig-output.txt`. `whois` ejecuta
+  `whois <target>`, filtra las líneas `Name Server`, `Registrar WHOIS Server`, `Whois Server` y
+  `ReferralServer`, quita prefijos `whois://`/`rwhois://` y puertos, reutiliza el mismo helper y
+  guarda en `data/whois-output.txt`. Ambos declaran `resultType: "domain"` y sus binarios se
+  comprueban con `Bun.which`.
 - Los binarios se instalan desde `install/fedora.sh` o `install/ubuntu.sh` con Go (`resolvalid`,
   `shuffledns`, `analyticsrelationships`, `cero`, `katana`, `gau` v2, `unfurl`, `alterx`, `dnsx`,
   `httpx` y `crt.sh` v3), Python 3 con `requests` (`ctfr`, instalado como ejecutable), make
-  (`massdns`) y un clon de `https://github.com/six2dez/reconftw` en `~/reconftw` con
+  (`massdns`), `dnsutils`/`bind-utils` (`dig`) y `whois`, y un clon de
+  `https://github.com/six2dez/reconftw` en `~/reconftw` con
   `./install.sh --verbose`. `AnalyticsRelationships` se clona en `~/recon-tools`, nunca dentro
   del repo, para no dejar un submódulo sucio que impida hacer push.
 - `install/ubuntu.sh` instala primero las dependencias de Ubuntu (`build-essential`, `curl`,
-  `git`, `make`, `python3`, `python3-pip`, `python3-venv`) y luego Go estable desde
+  `dnsutils`, `git`, `make`, `python3`, `python3-pip`, `python3-venv`, `whois`) y luego Go estable desde
   `https://go.dev/VERSION?m=text` en `/usr/local/go` según la arquitectura (`amd64`, `arm64` o
   `386`). Exporta `/usr/local/go/bin` y `~/go/bin` en el propio script y los añade a `~/.profile`
   de forma idempotente. `ctfr` se instala en un venv de `~/recon-tools/ctfr-venv` con un wrapper
