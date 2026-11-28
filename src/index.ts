@@ -12,6 +12,7 @@ app.get("/", pages.redirectToResolvers);
 app.get("/resolvers", pages.showResolvers);
 app.get("/scan", pages.showScan);
 app.get("/resultados", pages.showResultados);
+app.get("/resultados/:id", pages.showResultado);
 app.get("/success.mp3", audio.success);
 
 app.get("/api/resolvers", resolvers.list);
@@ -21,6 +22,7 @@ app.delete("/api/resolvers", resolvers.clear);
 app.post("/api/scan", scan.scan);
 app.get("/api/scan-runs/:id", run.show);
 app.get("/api/scans", results.list);
+app.get("/api/scans/:id", results.show);
 app.delete("/api/scans", results.clear);
 app.delete("/api/scans/:id", results.remove);
 

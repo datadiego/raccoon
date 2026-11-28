@@ -52,18 +52,31 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Los módulos se activan con checkbox; el input del target y el botón de Scan van arriba.
 - `src/models/scan.ts` prepara los resolvers desde SQLite, ejecuta `shuffledns` con
   `Bun.spawn` (sin shell) y guarda la salida en `data/scan-output.txt`.
+- `execute()` incluye stdout y stderr en los errores (unidos con ` · ` y limpiando ANSI)
+  porque algunos scripts, como `ctfr`, escriben el motivo real en stdout y solo dejan avisos de
+  Python en stderr; elegir solo `stderr` ocultaba mensajes como `[X] Information not available!`.
 - `wordlist.txt` en la raíz es la wordlist por defecto; se puede editar.
 - Cada escaneo se guarda en la tabla `scans` (target, módulo, tipo de resultado del módulo
   en `module_type` y fecha).
 - `src/models/scan.ts` define `scanModules` con el tipo de resultado de cada módulo:
   `shuffledns` → `subdomain`, `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
-  `katana` → `domain`.
+  `katana` → `domain` (y además URLs del crawl), `gau` → `url`.
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
   target por stdin, y pasa el archivo resultante por stdin a `unfurl --unique domains`;
   sin shell. Katana no acepta `-kf robotstxt,sitemapxml` en una sola bandera.
+- El mismo archivo del crawl se reutiliza para extraer las URLs: se limpian códigos ANSI,
+  se filtran solo `http://`/`https://` válidas con `new URL` y se deduplican por URL exacta,
+  conservando mayúsculas, query y fragmentos. Los dominios siguen en `data/katana-output.txt`
+  y las URLs en `data/katana-urls-output.txt`. `runKatana` devuelve dominios y URLs juntos;
+  `saveScan` los clasifica solos.
+- `gau` ejecuta `gau --threads 5 <target> --o <temporal>` con `Bun.spawn` sin shell (el target
+  va como argumento posicional, no por stdin). `runGau` lee el archivo temporal, limpia ANSI,
+  conserva solo `http(s)` válidas validadas con `new URL`, deduplica por URL exacta y guarda el
+  resultado en `data/gau-output.txt`. Recupera URLs históricas de AlienVault OTX, Wayback
+  Machine, Common Crawl y URLScan.
 - `alterx` usa los subdominios guardados para el target (`getSubdomains` en `db.ts`) como
   semilla y encadena `alterx | dnsx` por stdin; sin shell. Si no hay semillas, avisa de que
   hay que ejecutar `shuffledns` primero.
@@ -82,11 +95,37 @@ Los servidores dns validos deben almacenarse en sqlite.
   en `data/ctfr-output.txt`. Consulta solo crt.sh, sin wordlist ni fuerza bruta.
 - En `/scan`, el módulo `alterx` se reordena al final de la cola aunque esté marcado antes
   que otros, para que parta de todos los subdominios disponibles.
-- Los hallazgos van en `scan_results`, clasificados en `domain` o `subdomain` según su
-  relación con el target (`src/models/classify.ts`).
-- `/resultados` lista un único informe por lanzamiento con target y hora; al desplegar
-  muestra `Tiempo total`, la línea de recuentos (`N dominios · M subdominios`, sin rótulo) y
-  bloques **Dominios** / **Subdominios** con los valores únicos de todos los módulos.
+- `/scan` muestra un panel **Orden de ejecución** con nodos inspirados en el
+  `EntityNodeView.tsx`/`styles.css` de nmap-atlas (sin React Flow): superficie con gradiente,
+  borde `${surface-3}`, radio 11 px, icono cuadrado de 32 px con badge DM Mono y estados
+  `active`/`done`. En lugar de iniciales, `makeFlowIcon()` crea un SVG de 18 px con
+  `createElementNS` a partir de `flowIconShapes`: árbol de nodos para subdominios, globo para
+  dominios y araña para crawlers (`katana` y `gau` usan `kind: "crawler"` y el color `--blue`). `executionOrder()` deriva la cola de los checkboxes y mueve `alterx` al final;
+  el envío usa esa misma función para no duplicar la lógica. `renderFlow()` construye los nodos
+  y las flechas con `createElement`/`textContent`, numera cada paso y marca el módulo actual con
+  el conector animado. `flowColumns()` elige 4/3/2/1 columnas según `flow.clientWidth`; todas
+  las filas van de izquierda a derecha (`.flow-row`, sin `row-reverse`) con flechas `--right`.
+  Entre filas se inserta `.flow-turn`, un enlace de retorno con cinco segmentos de 1 px:
+  `flow-turn-out` sale del conector derecho del último nodo, `flow-turn-right` baja,
+  `flow-turn-across` cruza por el hueco hacia la izquierda, `flow-turn-left` baja hasta el
+  punto medio de la fila siguiente y `flow-turn-in` entra por el conector izquierdo del primer
+  nodo con su punta de flecha. Mide 100 px con `margin-top`/`margin-bottom` de -38 px, así que
+  ocupa solo los 24 px del hueco pero une los puntos medios de ambas filas; los tramos laterales
+  van 9 px fuera del borde, dentro del padding del panel. Con una sola columna se usa
+  `.flow-turn--straight` con una flecha `--down` de 1 px de ancho (si hereda el `flex-basis` de
+  24 px de las horizontales se ve como un bloque gris). El ancho de celda se calcula con
+  `--flow-cell` para que encaje sin scroll horizontal. `flowState` conserva `current`/`scans` y un
+  listener de `resize` con debounce reconstruye el esquema al cambiar de ancho. Los colores por
+  tipo son `--pink` (subdominios) y `--teal` (dominios).
+- Los hallazgos van en `scan_results`, clasificados en `domain`, `subdomain` o `url` según su
+  relación con el target (`src/models/classify.ts`). `classifyResult` detecta primero las URLs
+  `http(s)` y devuelve `url` sin bajarlas a minúsculas; `saveScan` solo normaliza a minúsculas
+  dominios/subdominios para no romper rutas ni parámetros sensibles a mayúsculas.
+- `/resultados` lista un único informe por lanzamiento con target y hora y muestra
+  `Tiempo total`, la línea de recuentos (`N dominios · M subdominios`, sin rótulo) y bloques
+  **Dominios** / **Subdominios** / **URLs (N)** con los valores únicos de todos los
+  módulos. La línea de recuentos no cambia; el número de URLs aparece en el título del bloque.
+  Al hacer clic en un informe terminado se abre su vista detalle en `/resultados/<id>`.
 - `scans.duration_ms` guarda lo que tardó cada módulo: `scan.ts` mide con `performance.now()`
   alrededor de `definition.run()` y `saveScan(..., durationMs)` lo persiste. `getScanGroups()`
   suma los `duration_ms` del grupo. La columna se añade con migración y los informes antiguos
@@ -103,8 +142,9 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `/resultados` y `/scan?scan=<id>` consultan `/api/scans` y `/api/scan-runs/:id` cada 1,5 s
   mientras haya lanzamientos `running` (`GET /api/scan-runs/:id` en `controllers/run.ts`). En
   resultados los informes en curso llevan `.result-item.running` y un badge **En curso** con el
-  módulo actual; al hacer clic en el `<summary>` se navega a `/scan?scan=<id>` en vez de
-  desplegarse. Esa vista de scan rellena el target, marca los checkboxes del lanzamiento,
+  módulo actual; al hacer clic en su `<summary>` se navega a `/scan?scan=<id>` en vez de
+  desplegarse. Los informes terminados navegan a `/resultados/<id>`. Esa vista de scan rellena
+  el target, marca los checkboxes del lanzamiento,
   resalta el módulo activo con `.check.active` y muestra `Ejecutando...`/`Pendiente` para los
   que aún no tienen fila en `scans`.
 - Borrar un informe en curso llama a `cancelRun`; **Borrar todos** a `cancelAllRuns`, para que
@@ -117,12 +157,35 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `/resultados` lee el parámetro `scan`, abre ese `<details>` y le añade la clase `highlight`
   para dejar el informe recién terminado a la vista. `GET /success.mp3` lo sirve el
   controlador `audio.ts` desde la raíz del proyecto.
-- Los módulos se agrupan en dos secciones en `/scan` (Subdominios y Dominios), cada una con
-  un botón **Seleccionar todos** junto a su título; el botón global se llama **Escaneo completo**.
+- La vista detalle `/resultados/:id` la renderiza `resultadoPage(id)` en `src/views/pages.ts`;
+  `pages.showResultado` le pasa el parámetro de la ruta y lo escapa con `escapeAttr` en `data-id`.
+  Los datos vienen de `GET /api/scans/:id` (`results.show` → `getReport`), que devuelve
+  `{ report, scans }`.
+- El selector `.layout-switch` usa `role="group"`/`aria-pressed` y la clase `.active` (patrón del
+  `Toolbar.tsx` de nmap-atlas). `setMode` alterna los paneles **Informe** y **Raw** y usa
+  `history.replaceState` para reflejar el modo en la URL: `?view=raw` para Raw, sin parámetro
+  para Informe.
+- `renderInforme` muestra el informe agregado (tiempo total, recuentos y bloques por tipo,
+  ahora también **URLs (N)**); `renderRaw` muestra un bloque `.raw-tool` por
+  herramienta con `data.scans` ordenado por `id ASC` (orden de ejecución), usa `formatResults`
+  (`Dominios:` / `Subdominios:` / `URLs:`) y añade un botón **Copiar** por bloque.
+  Las listas largas de URLs tienen `max-height` con scroll. Cada bloque es un `<details>` con
+  `<summary>` cerrado por defecto
+  y la chevron se dibuja con `::before`. El botón global `#raw-toggle` abre o colapsa todos a la
+  vez y cambia su texto/estado con `updateRawToggle()`; `openRawTools` conserva los bloques
+  abiertos por `id` cuando la vista se vuelve a renderizar durante el sondeo. El botón **Copiar**
+  llama a `preventDefault()` y `stopPropagation()` para no plegar el bloque. Todo se construye
+  con `replaceChildren`/`textContent`, sin inyectar HTML. La vista sigue recargando cada 1,5 s
+  mientras `report.status === "running"`.
+- Los módulos se agrupan en tres secciones en `/scan` (Subdominios, Dominios y Crawlers, con
+  `katana` y `gau` en esta última), cada una con un botón **Seleccionar todos** junto a su título;
+  el botón global se llama **Escaneo completo**. Los ocho checkboxes nacen marcados en el HTML, de
+  modo que `syncButtons()` deja los botones de selección activos al cargar; al abrir un informe
+  con `?scan=<id>`, `setModules()` ajusta la selección a los módulos de ese lanzamiento.
 - Cada `<label class="check">` lleva `data-doc` con una descripción en español tomada de los
-  repositorios originales (ProjectDiscovery para shuffledns/alterx/dnsx/katana/httpx, az7rb
-  para crt.sh, UnaPibaGeek para ctfr, Josue87 para analyticsrelationships y glebarez para
-  cero). El script crea un
+  repositorios originales (ProjectDiscovery para shuffledns/alterx/dnsx/katana/httpx, lc/gau
+  para gau, az7rb para crt.sh, UnaPibaGeek para ctfr, Josue87 para analyticsrelationships y
+  glebarez para cero). El script crea un
   tooltip flotante que se
   muestra con `mouseenter`/`focus` y se oculta con `mouseleave`/`blur`; también sigue al ratón
   con `mousemove`. Estilo: `.module-tooltip`, inspirado en el tooltip de nmap-atlas.
@@ -135,7 +198,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Clasificación: `cero` y `analyticsrelationships` rápidos (consultas <1-1 s), `shuffledns` y
   `ctfr` normales (fuerza bruta DNS sobre una wordlist pequeña y consulta a crt.sh),
   `katana` extremadamente lento
-  (crawling, 12-15 s observados); `alterx + dnsx` varía según los subdominios semilla
+  (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya en cada proveedor;
+  `alterx + dnsx` varía según los subdominios semilla
   (hasta 5 pasadas iterativas con `alterx` y `dnsx`) y `crt.sh + httpx` varía según cuántos
   hosts haya que probar. La categoría `lento` sigue disponible
   en la paleta para futuros módulos; ninguno la usa actualmente.
@@ -143,7 +207,7 @@ Los servidores dns validos deben almacenarse en sqlite.
   desmarca; el estado se refleja con la clase `active` y se sincroniza con los checkboxes.
 - `analyticsrelationships` usa `--url https://<target> --chain-mode` y filtra avisos/ANSI.
 - Los binarios se instalan desde `install/fedora.sh` con Go (`resolvalid`, `shuffledns`,
-  `analyticsrelationships`, `cero`, `katana`, `unfurl`, `alterx`, `dnsx`, `httpx` y
+  `analyticsrelationships`, `cero`, `katana`, `gau` v2, `unfurl`, `alterx`, `dnsx`, `httpx` y
   `crt.sh` v3), Python 3 con `requests` (`ctfr`, instalado como ejecutable) y make
   (`massdns`).
 

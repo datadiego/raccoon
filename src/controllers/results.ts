@@ -1,9 +1,18 @@
 import type { Context } from "hono";
-import { clearScans, deleteScan, getScanGroups } from "../models/db";
+import { clearScans, deleteScan, getReport, getScanGroups } from "../models/db";
 import { cancelAllRuns, cancelRun } from "../models/runner";
 
 export function list(c: Context) {
   return c.json({ scans: getScanGroups() });
+}
+
+export function show(c: Context) {
+  const id = c.req.param("id")?.trim();
+  const { report, scans } = id ? getReport(id) : { report: null, scans: [] };
+  if (!report) {
+    return c.json({ error: "No se encontró ese informe." }, 404);
+  }
+  return c.json({ report, scans });
 }
 
 export function remove(c: Context) {

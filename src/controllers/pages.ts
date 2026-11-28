@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { resolversPage, resultadosPage, scanPage } from "../views/pages";
+import { resultadoPage, resolversPage, resultadosPage, scanPage } from "../views/pages";
 
 const html = (body: string) =>
   new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8" } });
@@ -18,4 +18,8 @@ export function showScan() {
 
 export function showResultados() {
   return html(resultadosPage());
+}
+
+export function showResultado(c: Context) {
+  return html(resultadoPage(c.req.param("id")?.trim() ?? ""));
 }

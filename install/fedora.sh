@@ -6,6 +6,8 @@ go install -v github.com/projectdiscovery/shuffledns/cmd/shuffledns@latest
 
 go install github.com/projectdiscovery/katana/cmd/katana@latest
 
+go install github.com/lc/gau/v2/cmd/gau@latest
+
 go install github.com/tomnomnom/unfurl@latest
 
 go install github.com/projectdiscovery/alterx/cmd/alterx@latest

@@ -8,18 +8,28 @@ const styles = `
     --surface: #282828;
     --surface-rgb: 40, 40, 40;
     --surface-2: #3c3836;
+    --surface-2-rgb: 60, 56, 54;
     --surface-3: #504945;
     --border: #504945;
     --border-soft: #3c3836;
     --border-hover: #665c54;
+    --border-strong: #7c6f64;
     --text: #ebdbb2;
     --text-strong: #fbf1c7;
     --text-soft: #d5c4a1;
     --muted: #a89984;
+    --icon: #bdae93;
     --dim: #928374;
+    --dim-rgb: 146, 131, 116;
     --accent: #b8bb26;
     --accent-dark: #98971a;
     --accent-rgb: 184, 187, 38;
+    --pink: #d3869b;
+    --pink-rgb: 211, 134, 155;
+    --teal: #8ec07c;
+    --teal-rgb: 142, 192, 124;
+    --blue: #83a598;
+    --blue-rgb: 131, 165, 152;
     --red: #fb4934;
     --speed-fast: #8ec07c;
     --speed-normal: #d3869b;
@@ -27,6 +37,7 @@ const styles = `
     --speed-very-slow: #fb4934;
     --speed-varies: #83a598;
     --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    --shadow-hover: 0 10px 28px rgba(0, 0, 0, .5);
   }
 
   * { box-sizing: border-box; }
@@ -139,6 +150,139 @@ const styles = `
   .tooltip-speed-value[data-speed="extremadamente lento"] { color: var(--speed-very-slow); }
   .tooltip-speed-value[data-speed="varía dependiendo del sitio"] { color: var(--speed-varies); }
 
+  .flow-count {
+    margin-left: auto; font-family: 'DM Mono', monospace;
+    font-size: 11px; font-weight: 400; color: var(--dim);
+  }
+  .flow {
+    --flow-cols: 4;
+    --flow-arrow-w: 24px;
+    --flow-cell: calc((100% - (var(--flow-cols) - 1) * var(--flow-arrow-w)) / var(--flow-cols));
+    display: flex; flex-direction: column; align-items: stretch; gap: 0;
+    width: min(100%, 920px); margin: 0 auto;
+    padding: 16px 14px; border-radius: 12px;
+    border: 1px solid var(--border-soft);
+    background:
+      radial-gradient(circle, var(--surface-2) 1px, transparent 1px) 0 0 / 22px 22px,
+      radial-gradient(circle at 12% -10%, rgba(var(--accent-rgb), .10), transparent 42%),
+      radial-gradient(circle at 90% 0%, rgba(var(--pink-rgb), .08), transparent 38%),
+      var(--bg);
+  }
+  .flow-empty { margin: 0; font-size: 12px; color: var(--muted); }
+  .flow-row { display: flex; flex-direction: row; justify-content: flex-start; align-items: stretch; width: 100%; }
+  .flow-node {
+    position: relative; flex: 0 0 var(--flow-cell); min-height: 76px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 11px;
+    border: 1px solid var(--surface-3);
+    background: linear-gradient(145deg, rgba(var(--surface-2-rgb), .98), rgba(var(--surface-rgb), .98));
+    box-shadow: var(--shadow);
+    transition: opacity .18s, box-shadow .18s, border-color .18s;
+  }
+  .flow-node::before, .flow-node::after {
+    content: ""; position: absolute; top: 50%;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--surface-3); border: 1px solid var(--border-hover);
+    transform: translateY(-50%);
+  }
+  .flow-node::before { left: -4px; }
+  .flow-node::after { right: -4px; }
+  .flow-node:hover { border-color: var(--border-strong); box-shadow: var(--shadow-hover); }
+  .flow-node.done { border-color: rgba(var(--teal-rgb), .5); }
+  .flow-node.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .45), var(--shadow-hover);
+  }
+  .flow-node.active::before, .flow-node.active::after {
+    background: var(--accent); border-color: var(--accent);
+  }
+  .flow-icon {
+    width: 32px; height: 32px; flex: 0 0 auto;
+    display: grid; place-items: center; border-radius: 8px;
+  }
+  .flow-icon svg { display: block; width: 18px; height: 18px; }
+  .flow-node.kind-subdomain .flow-icon { background: rgba(var(--pink-rgb), .12); color: var(--pink); }
+  .flow-node.kind-domain .flow-icon { background: rgba(var(--teal-rgb), .12); color: var(--teal); }
+  .flow-node.kind-crawler .flow-icon { background: rgba(var(--blue-rgb), .12); color: var(--blue); }
+  .flow-content { min-width: 0; flex: 1; }
+  .flow-label {
+    display: block; font-size: 12.5px; font-weight: 600;
+    line-height: 1.3; color: var(--text-strong); overflow-wrap: anywhere;
+  }
+  .flow-subtitle {
+    display: block; margin-top: 3px; font-size: 10.5px;
+    line-height: 1.35; color: var(--muted);
+  }
+  .flow-badge {
+    margin-left: auto; padding: 3px 5px; border-radius: 5px;
+    font-family: 'DM Mono', monospace; font-size: 9px; white-space: nowrap;
+    background: var(--surface-2); color: var(--icon);
+  }
+  .flow-node.active .flow-badge {
+    background: rgba(var(--accent-rgb), .14); color: var(--accent);
+  }
+  .flow-node.done .flow-badge {
+    background: rgba(var(--teal-rgb), .12); color: var(--teal);
+  }
+  .flow-arrow {
+    position: relative; flex: 0 0 var(--flow-arrow-w); align-self: center;
+    height: 1px; background: var(--surface-3);
+  }
+  .flow-arrow::after {
+    content: ""; position: absolute; right: -1px; top: -3px;
+    border-left: 5px solid var(--surface-3);
+    border-top: 3px solid transparent; border-bottom: 3px solid transparent;
+  }
+  .flow-arrow.active {
+    background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px 9px);
+    animation: flow-dash .6s linear infinite;
+  }
+  .flow-arrow.active::after { border-left-color: var(--accent); }
+  @keyframes flow-dash { to { background-position: 9px 0; } }
+
+  /* Enlace de retorno: baja desde el último nodo, cruza por el hueco y entra en el primero. */
+  .flow-turn {
+    position: relative; flex: 0 0 auto; width: 100%;
+    height: 100px; margin-top: -38px; margin-bottom: -38px;
+    pointer-events: none;
+  }
+  .flow-turn > span { position: absolute; display: block; background: var(--surface-3); }
+  .flow-turn-out { top: 0; right: -9px; width: 9px; height: 1px; }
+  .flow-turn-right { top: 0; right: -9px; width: 1px; height: 50px; }
+  .flow-turn-across { top: 50px; left: -9px; right: -9px; height: 1px; }
+  .flow-turn-left { top: 50px; bottom: 0; left: -9px; width: 1px; }
+  .flow-turn-in { bottom: 0; left: -9px; width: 9px; height: 1px; }
+  .flow-turn-in::after {
+    content: ""; position: absolute; right: -5px; top: -3px;
+    border-top: 3px solid transparent; border-bottom: 3px solid transparent;
+    border-left: 5px solid var(--surface-3);
+  }
+  .flow-turn.active > span { background: var(--accent); }
+  .flow-turn.active .flow-turn-across {
+    background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px 9px);
+    animation: flow-dash-back .6s linear infinite;
+  }
+  .flow-turn.active .flow-turn-in::after { border-left-color: var(--accent); }
+  @keyframes flow-dash-back { to { background-position: -9px 0; } }
+
+  /* Con una sola columna no hay giro lateral: basta una flecha vertical centrada. */
+  .flow-turn--straight {
+    height: 24px; margin-top: 0; margin-bottom: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .flow-turn--straight::before, .flow-turn--straight::after { display: none; }
+  .flow-arrow--down { flex: 0 0 1px; width: 1px; height: 100%; }
+  .flow-arrow--down::after {
+    content: ""; position: absolute; bottom: -1px; left: -3px;
+    border-left: 3px solid transparent; border-right: 3px solid transparent;
+    border-top: 5px solid var(--surface-3);
+  }
+  .flow-arrow--down.active {
+    background: repeating-linear-gradient(180deg, var(--accent) 0 5px, transparent 5px 9px);
+    animation: flow-dash-down .6s linear infinite;
+  }
+  .flow-arrow--down.active::after { border-top-color: var(--accent); }
+
   .output {
     min-height: 1.2rem; margin: 0; padding: 12px; white-space: pre-wrap;
     font-size: 12px; line-height: 1.55; color: var(--text-soft);
@@ -175,8 +319,53 @@ const styles = `
     text-transform: uppercase; color: var(--muted);
   }
   .result-section pre { margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-soft); white-space: pre-wrap; }
+  .result-section.urls pre { max-height: 320px; overflow: auto; }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
+
+  .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .detail-title { margin: 0; font-size: 15px; color: var(--text-strong); word-break: break-all; }
+  .detail-meta { margin: 5px 0 0; font-size: 12px; color: var(--muted); }
+  .back-link { font-size: 12px; color: var(--muted); text-decoration: none; }
+  .back-link:hover { color: var(--accent); }
+  .layout-switch {
+    display: flex; gap: 2px; padding: 2px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg);
+  }
+  .layout-switch button {
+    height: 28px; padding: 0 12px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--muted); font-size: 12px;
+  }
+  .layout-switch button.active {
+    color: var(--accent); background: var(--surface-3);
+    box-shadow: inset 0 0 0 1px var(--accent-dark);
+  }
+  .detail-switch, .view-panel { margin-top: 14px; }
+  .raw-toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+  .raw-tool { margin-top: 10px; border: 1px solid var(--border-soft); border-radius: 9px; background: var(--surface); }
+  .raw-tool:first-child { margin-top: 0; }
+  .raw-tool-head {
+    display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none;
+    padding: 10px 12px; border-bottom: 1px solid var(--border-soft);
+  }
+  .raw-tool-head::-webkit-details-marker { display: none; }
+  .raw-tool-head::before { content: "▸"; font-size: 10px; color: var(--muted); }
+  .raw-tool[open] > .raw-tool-head::before { content: "▾"; }
+  .raw-tool:not([open]) > .raw-tool-head { border-bottom: 0; border-radius: 9px; }
+  .raw-tool-name {
+    flex: 1; min-width: 0; word-break: break-all;
+    font-family: 'DM Mono', monospace; font-size: 12px; color: var(--accent);
+  }
+  .raw-tool-meta { font-size: 11px; color: var(--muted); }
+  .raw-tool pre {
+    margin: 0; padding: 12px; max-height: 420px; overflow: auto; white-space: pre-wrap;
+    font-size: 12px; line-height: 1.55; color: var(--text-soft);
+    background: rgba(0, 0, 0, .22); border-radius: 0 0 9px 9px;
+  }
 `;
+
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
 function layout(active: string, content: string): string {
   const tab = (name: string, label: string) =>
@@ -315,10 +504,170 @@ function scanScript(): string {
     }
   }
 
+  const flow = document.getElementById("flow");
+  const flowCount = document.getElementById("flow-count");
+  const flowInfo = {
+    shuffledns: { label: "shuffledns", subtitle: "fuerza bruta DNS", kind: "subdomain" },
+    alterx: { label: "alterx + dnsx", subtitle: "permutaciones", kind: "subdomain" },
+    crtsh: { label: "crt.sh + httpx", subtitle: "Certificate Transparency", kind: "subdomain" },
+    ctfr: { label: "ctfr", subtitle: "crt.sh HTTPS", kind: "subdomain" },
+    analyticsrelationships: { label: "analyticsrelationships", subtitle: "ID de Analytics", kind: "domain" },
+    cero: { label: "cero", subtitle: "certificados TLS", kind: "domain" },
+    katana: { label: "katana", subtitle: "crawl + URLs", kind: "crawler" },
+    gau: { label: "gau", subtitle: "URLs históricas", kind: "crawler" },
+  };
+
+  const flowIconShapes = {
+    subdomain: [
+      { tag: "circle", cx: 5, cy: 5, r: 2 },
+      { tag: "circle", cx: 5, cy: 19, r: 2 },
+      { tag: "circle", cx: 19, cy: 12, r: 2 },
+      { tag: "path", d: "M7 6 17 11" },
+      { tag: "path", d: "M7 18 17 13" },
+    ],
+    domain: [
+      { tag: "circle", cx: 12, cy: 12, r: 8 },
+      { tag: "path", d: "M4 12h16" },
+      { tag: "path", d: "M12 4c2.6 2.2 2.6 13.8 0 16" },
+      { tag: "path", d: "M12 4c-2.6 2.2-2.6 13.8 0 16" },
+    ],
+    crawler: [
+      { tag: "ellipse", cx: 12, cy: 12, rx: 3, ry: 3.5 },
+      { tag: "circle", cx: 12, cy: 7.5, r: 1.5 },
+      { tag: "path", d: "M9 9 5.5 6.5" },
+      { tag: "path", d: "M8.5 11 4.5 10.5" },
+      { tag: "path", d: "M8.5 13 4.5 15" },
+      { tag: "path", d: "M9 15 5.5 18" },
+      { tag: "path", d: "M15 9 18.5 6.5" },
+      { tag: "path", d: "M15.5 11 19.5 10.5" },
+      { tag: "path", d: "M15.5 13 19.5 15" },
+      { tag: "path", d: "M15 15 18.5 18" },
+    ],
+  };
+
+  function makeFlowIcon(kind) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [name, value] of Object.entries({
+      viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+      "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    })) svg.setAttribute(name, value);
+
+    for (const shape of flowIconShapes[kind] ?? flowIconShapes.domain) {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", shape.tag);
+      for (const [name, value] of Object.entries(shape)) {
+        if (name !== "tag") element.setAttribute(name, String(value));
+      }
+      svg.append(element);
+    }
+    return svg;
+  }
+
+  function executionOrder() {
+    const selected = modulesIn(document).filter((checkbox) => checkbox.checked)
+      .map((checkbox) => checkbox.value);
+    // alterx+dnsx se ejecuta al final, usando los subdominios que aportan los demás módulos.
+    return [
+      ...selected.filter((module) => module !== "alterx"),
+      ...selected.filter((module) => module === "alterx"),
+    ];
+  }
+
+  let flowState = { current: "", scans: [] };
+
+  function flowColumns() {
+    const width = flow.clientWidth - 28; // padding horizontal del panel
+    if (width >= 760) return 4;
+    if (width >= 560) return 3;
+    if (width >= 360) return 2;
+    return 1;
+  }
+
+  function makeFlowArrow(direction, active) {
+    const arrow = document.createElement("span");
+    arrow.className = "flow-arrow flow-arrow--" + direction + (active ? " active" : "");
+    arrow.setAttribute("aria-hidden", "true");
+    return arrow;
+  }
+
+  function renderFlow(current = flowState.current, scans = flowState.scans) {
+    flowState = { current, scans };
+    flow.replaceChildren();
+    const modules = executionOrder();
+    flowCount.textContent = modules.length ? modules.length + " pasos" : "";
+    if (!modules.length) {
+      const empty = document.createElement("p");
+      empty.className = "flow-empty";
+      empty.textContent = "Marca módulos para ver el orden de ejecución.";
+      flow.append(empty);
+      return;
+    }
+
+    const cols = flowColumns();
+    flow.style.setProperty("--flow-cols", String(cols));
+    const byModule = new Map(scans.map((scan) => [scan.module, scan]));
+    const rows = [];
+    for (let i = 0; i < modules.length; i += cols) rows.push(modules.slice(i, i + cols));
+
+    rows.forEach((rowModules, rowIndex) => {
+      const row = document.createElement("div");
+      row.className = "flow-row";
+
+      rowModules.forEach((module, offset) => {
+        if (offset > 0) row.append(makeFlowArrow("right", module === current));
+
+        const info = flowInfo[module] ?? { label: module, subtitle: "", kind: "" };
+        const node = document.createElement("div");
+        node.className = "flow-node kind-" + info.kind;
+        if (module === current) node.classList.add("active");
+        else if (byModule.has(module)) node.classList.add("done");
+
+        const icon = document.createElement("span");
+        icon.className = "flow-icon";
+        icon.append(makeFlowIcon(info.kind));
+        const content = document.createElement("div");
+        content.className = "flow-content";
+        const label = document.createElement("span");
+        label.className = "flow-label";
+        label.textContent = info.label;
+        const subtitle = document.createElement("span");
+        subtitle.className = "flow-subtitle";
+        subtitle.textContent = info.subtitle;
+        content.append(label, subtitle);
+        const badge = document.createElement("span");
+        badge.className = "flow-badge";
+        badge.textContent = String(rowIndex * cols + offset + 1);
+        node.append(icon, content, badge);
+        row.append(node);
+      });
+
+      flow.append(row);
+      const nextRow = rows[rowIndex + 1];
+      if (!nextRow) return;
+
+      const activeTurn = nextRow[0] === current;
+      const turn = document.createElement("div");
+      if (cols === 1) {
+        turn.className = "flow-turn flow-turn--straight" + (activeTurn ? " active" : "");
+        turn.append(makeFlowArrow("down", activeTurn));
+      } else {
+        turn.className = "flow-turn" + (activeTurn ? " active" : "");
+        turn.setAttribute("aria-hidden", "true");
+        for (const part of ["out", "right", "across", "left", "in"]) {
+          const segment = document.createElement("span");
+          segment.className = "flow-turn-" + part;
+          turn.append(segment);
+        }
+      }
+      flow.append(turn);
+    });
+  }
+
   function toggleModules(root) {
     const checked = allSelected(root);
     for (const checkbox of modulesIn(root)) checkbox.checked = !checked;
     syncButtons();
+    renderFlow();
   }
 
   document.getElementById("select-all").addEventListener("click", () => toggleModules(document));
@@ -326,9 +675,19 @@ function scanScript(): string {
     button.addEventListener("click", () => toggleModules(button.closest("[data-module-section]")));
   }
   for (const checkbox of modulesIn(document)) {
-    checkbox.addEventListener("change", syncButtons);
+    checkbox.addEventListener("change", () => {
+      syncButtons();
+      renderFlow();
+    });
   }
   syncButtons();
+  renderFlow();
+
+  let flowResizeTimer = null;
+  window.addEventListener("resize", () => {
+    if (flowResizeTimer) clearTimeout(flowResizeTimer);
+    flowResizeTimer = setTimeout(() => renderFlow(), 120);
+  });
 
   const tooltip = document.createElement("div");
   tooltip.className = "module-tooltip";
@@ -386,6 +745,7 @@ function scanScript(): string {
     const sections = [];
     if (results.domain.length) sections.push("Dominios:\\n" + results.domain.join("\\n"));
     if (results.subdomain.length) sections.push("Subdominios:\\n" + results.subdomain.join("\\n"));
+    if (results.url.length) sections.push("URLs:\\n" + results.url.join("\\n"));
     return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
   }
 
@@ -419,12 +779,13 @@ function scanScript(): string {
     if (playing && typeof playing.catch === "function") playing.catch(() => {});
   }
 
-  function setModules(modules, current) {
+  function setModules(modules, current, scans = []) {
     for (const checkbox of modulesIn(document)) {
       checkbox.checked = modules.includes(checkbox.value);
       checkbox.closest("label").classList.toggle("active", checkbox.value === current);
     }
     syncButtons();
+    renderFlow(current, scans);
   }
 
   function renderRun(run, scans) {
@@ -468,7 +829,7 @@ function scanScript(): string {
       return;
     }
     targetInput.value = data.run.target;
-    setModules(data.run.modules, data.run.current_module);
+    setModules(data.run.modules, data.run.current_module, data.scans);
     renderRun(data.run, data.scans);
 
     if (data.run.status === "running") {
@@ -490,13 +851,7 @@ function scanScript(): string {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = form.querySelector("button");
-    const selected = Array.from(document.querySelectorAll('input[name="module"]:checked'))
-      .map((checkbox) => checkbox.value);
-    // alterx+dnsx se ejecuta al final, usando los subdominios que aporten los demás módulos.
-    const modules = [
-      ...selected.filter((module) => module !== "alterx"),
-      ...selected.filter((module) => module === "alterx"),
-    ];
+    const modules = executionOrder();
 
     if (modules.length === 0) {
       output.className = "output error";
@@ -550,21 +905,32 @@ export function scanPage(): string {
         <h3>Subdominios</h3>
         <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
       </div>
-      <label class="check" data-doc="Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados." data-speed="normal"><input type="checkbox" name="module" value="shuffledns"> shuffledns</label>
-      <label class="check" data-doc="Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos." data-speed="varía dependiendo del sitio"><input type="checkbox" name="module" value="alterx"> alterx + dnsx</label>
-      <label class="check" data-doc="Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden." data-speed="varía dependiendo del sitio"><input type="checkbox" name="module" value="crtsh"> crt.sh + httpx</label>
-      <label class="check" data-doc="Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta." data-speed="normal"><input type="checkbox" name="module" value="ctfr"> ctfr</label>
+      <label class="check" data-doc="Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados." data-speed="normal"><input type="checkbox" checked name="module" value="shuffledns"> shuffledns</label>
+      <label class="check" data-doc="Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos." data-speed="varía dependiendo del sitio"><input type="checkbox" checked name="module" value="alterx"> alterx + dnsx</label>
+      <label class="check" data-doc="Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden." data-speed="varía dependiendo del sitio"><input type="checkbox" checked name="module" value="crtsh"> crt.sh + httpx</label>
+      <label class="check" data-doc="Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta." data-speed="normal"><input type="checkbox" checked name="module" value="ctfr"> ctfr</label>
     </div>
     <div class="module-group" data-module-section>
       <div class="module-group-head">
         <h3>Dominios</h3>
         <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
       </div>
-      <label class="check" data-doc="Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID." data-speed="rápido"><input type="checkbox" name="module" value="analyticsrelationships"> analyticsrelationships</label>
-      <label class="check" data-doc="Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos." data-speed="rápido"><input type="checkbox" name="module" value="cero"> cero</label>
-      <label class="check" data-doc="Rastrea el sitio (JavaScript, robots.txt y sitemap.xml) y extrae con unfurl los dominios únicos de las URLs encontradas." data-speed="extremadamente lento"><input type="checkbox" name="module" value="katana"> katana</label>
+      <label class="check" data-doc="Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID." data-speed="rápido"><input type="checkbox" checked name="module" value="analyticsrelationships"> analyticsrelationships</label>
+      <label class="check" data-doc="Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos." data-speed="rápido"><input type="checkbox" checked name="module" value="cero"> cero</label>
+    </div>
+    <div class="module-group" data-module-section>
+      <div class="module-group-head">
+        <h3>Crawlers</h3>
+        <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+      </div>
+      <label class="check" data-doc="Rastrea el sitio (JavaScript, robots.txt y sitemap.xml), extrae con unfurl los dominios únicos y conserva también todas las URLs del crawl." data-speed="extremadamente lento"><input type="checkbox" checked name="module" value="katana"> katana</label>
+      <label class="check" data-doc="Recupera con gau las URLs históricas del dominio desde AlienVault OTX, Wayback Machine, Common Crawl y URLScan, usando 5 hilos." data-speed="varía dependiendo del sitio"><input type="checkbox" checked name="module" value="gau"> gau</label>
     </div>
   </div>
+</section>
+<section class="panel">
+  <h2 class="panel-title">Orden de ejecución <span id="flow-count" class="flow-count"></span></h2>
+  <div id="flow" class="flow" aria-live="polite"></div>
 </section>
 <section class="panel">
   <h2 class="panel-title">Salida</h2>
@@ -657,14 +1023,14 @@ function resultadosScript(): string {
       }
       summary.append(label);
 
-      // Un informe en curso no se despliega: vuelve a /scan con la salida parcial.
-      if (running) {
-        summary.addEventListener("click", (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          location.href = "/scan?scan=" + encodeURIComponent(scan.id);
-        });
-      }
+      // En curso vuelve a /scan con la salida parcial; terminado abre su vista detalle.
+      summary.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        location.href = running
+          ? "/scan?scan=" + encodeURIComponent(scan.id)
+          : "/resultados/" + encodeURIComponent(scan.id);
+      });
 
       const removeButton = document.createElement("button");
       removeButton.className = "btn btn-sm btn-ghost btn-danger";
@@ -702,14 +1068,16 @@ function resultadosScript(): string {
       body.append(total);
 
       let found = false;
-      for (const [type, title] of [["domain", "Dominios"], ["subdomain", "Subdominios"]]) {
+      for (const [type, title] of [
+        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"]
+      ]) {
         const values = scan.results[type];
         if (!values.length) continue;
         found = true;
         const section = document.createElement("div");
-        section.className = "result-section";
+        section.className = "result-section" + (type === "url" ? " urls" : "");
         const heading = document.createElement("h3");
-        heading.textContent = title;
+        heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
         const output = document.createElement("pre");
         output.textContent = values.join("\\n");
         section.append(heading, output);
@@ -773,5 +1141,240 @@ export function resultadosPage(): string {
   <ul id="scan-list" class="result-list"></ul>
 </section>
 ${resultadosScript()}`
+  );
+}
+
+function resultadoScript(): string {
+  return `
+<script>
+  const panel = document.getElementById("detail-panel");
+  const id = panel.dataset.id;
+  const head = document.getElementById("detail-head");
+  const status = document.getElementById("detail-status");
+  const informeButton = document.getElementById("view-informe");
+  const rawButton = document.getElementById("view-raw");
+  const informePanel = document.getElementById("panel-informe");
+  const rawPanel = document.getElementById("panel-raw");
+  const rawList = document.getElementById("raw-list");
+  const rawToggle = document.getElementById("raw-toggle");
+  const openRawTools = new Set();
+  const requested = new URLSearchParams(location.search).get("view");
+  let mode = requested === "raw" || requested === "informe" ? requested : "informe";
+  let timer = null;
+
+  function setMode(next) {
+    mode = next;
+    informeButton.classList.toggle("active", mode === "informe");
+    rawButton.classList.toggle("active", mode === "raw");
+    informeButton.setAttribute("aria-pressed", String(mode === "informe"));
+    rawButton.setAttribute("aria-pressed", String(mode === "raw"));
+    informePanel.hidden = mode !== "informe";
+    rawPanel.hidden = mode !== "raw";
+    const url = new URL(location.href);
+    if (mode === "informe") url.searchParams.delete("view");
+    else url.searchParams.set("view", "raw");
+    history.replaceState(null, "", url);
+  }
+
+  informeButton.addEventListener("click", () => setMode("informe"));
+  rawButton.addEventListener("click", () => setMode("raw"));
+  setMode(mode);
+
+  function rawBlocks() {
+    return [...rawList.querySelectorAll("details.raw-tool")];
+  }
+
+  function updateRawToggle() {
+    const blocks = rawBlocks();
+    const allOpen = blocks.length > 0 && blocks.every((block) => block.open);
+    rawToggle.hidden = blocks.length === 0;
+    rawToggle.textContent = allOpen ? "Colapsar todos" : "Abrir todos";
+    rawToggle.setAttribute("aria-pressed", String(allOpen));
+  }
+
+  rawToggle.addEventListener("click", () => {
+    const blocks = rawBlocks();
+    const shouldOpen = !blocks.every((block) => block.open);
+    openRawTools.clear();
+    for (const block of blocks) {
+      block.open = shouldOpen;
+      if (shouldOpen) openRawTools.add(block.dataset.id);
+    }
+    updateRawToggle();
+  });
+
+  async function request(url) {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "No se pudo cargar el informe.");
+    return data;
+  }
+
+  function formatDuration(ms) {
+    if (!ms) return "desconocido";
+    if (ms < 1000) return ms + " ms";
+    const seconds = ms / 1000;
+    if (seconds < 60) return seconds.toFixed(1).replace(".", ",") + " s";
+    return Math.floor(seconds / 60) + " min " + Math.round(seconds % 60) + " s";
+  }
+
+  function formatResults(results) {
+    const sections = [];
+    if (results.domain.length) sections.push("Dominios:\\n" + results.domain.join("\\n"));
+    if (results.subdomain.length) sections.push("Subdominios:\\n" + results.subdomain.join("\\n"));
+    if (results.url.length) sections.push("URLs:\\n" + results.url.join("\\n"));
+    return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
+  }
+
+  function renderHead(report) {
+    head.replaceChildren();
+    const title = document.createElement("h2");
+    title.className = "detail-title";
+    title.textContent = report.target;
+    const meta = document.createElement("p");
+    meta.className = "detail-meta";
+    meta.textContent = report.created_at + " · " + report.results.domain.length
+      + " dominios · " + report.results.subdomain.length + " subdominios";
+    head.append(title, meta);
+
+    status.className = "status" + (report.status === "error" ? " error"
+      : report.status === "done" ? " ok" : "");
+    status.textContent = report.status === "running"
+      ? "En curso" + (report.current_module ? " · " + report.current_module : "")
+      : report.status === "error" ? "Error: " + report.error : "Finalizado";
+  }
+
+  function renderInforme(report) {
+    informePanel.replaceChildren();
+    const duration = document.createElement("p");
+    duration.className = "report-duration";
+    duration.textContent = "Tiempo total: " + formatDuration(report.duration_ms);
+    const total = document.createElement("p");
+    total.className = "report-total";
+    total.textContent = report.results.domain.length + " dominios · "
+      + report.results.subdomain.length + " subdominios";
+    informePanel.append(duration, total);
+
+    for (const [type, title] of [
+      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"]
+    ]) {
+      const values = report.results[type];
+      if (!values.length) continue;
+      const section = document.createElement("div");
+      section.className = "result-section" + (type === "url" ? " urls" : "");
+      const heading = document.createElement("h3");
+      heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
+      const output = document.createElement("pre");
+      output.textContent = values.join("\\n");
+      section.append(heading, output);
+      informePanel.append(section);
+    }
+    if (!report.results.domain.length && !report.results.subdomain.length
+      && !report.results.url.length) {
+      const output = document.createElement("pre");
+      output.textContent = "Sin resultados.";
+      informePanel.append(output);
+    }
+  }
+
+  function renderRaw(scans) {
+    rawList.replaceChildren();
+    if (!scans.length) {
+      rawToggle.hidden = true;
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "Todavía no hay resultados por herramienta.";
+      rawList.append(empty);
+      return;
+    }
+
+    rawToggle.hidden = false;
+    for (const scan of scans) {
+      const block = document.createElement("details");
+      block.className = "raw-tool";
+      block.dataset.id = String(scan.id);
+      block.addEventListener("toggle", () => {
+        if (block.open) openRawTools.add(block.dataset.id);
+        else openRawTools.delete(block.dataset.id);
+        updateRawToggle();
+      });
+      const blockHead = document.createElement("summary");
+      blockHead.className = "raw-tool-head";
+      const name = document.createElement("span");
+      name.className = "raw-tool-name";
+      name.textContent = scan.module;
+      const meta = document.createElement("span");
+      meta.className = "raw-tool-meta";
+      const count = scan.results.domain.length + scan.results.subdomain.length;
+      meta.textContent = count + " resultados · " + formatDuration(scan.duration_ms);
+      const copy = document.createElement("button");
+      copy.className = "btn btn-sm btn-ghost";
+      copy.type = "button";
+      copy.textContent = "Copiar";
+      const text = formatResults(scan.results);
+      copy.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+          await navigator.clipboard.writeText(text);
+          copy.textContent = "Copiado";
+          setTimeout(() => { copy.textContent = "Copiar"; }, 1200);
+        } catch {
+          copy.textContent = "No se pudo copiar";
+        }
+      });
+      blockHead.append(name, meta, copy);
+
+      const output = document.createElement("pre");
+      output.textContent = text;
+      block.append(blockHead, output);
+      if (openRawTools.has(block.dataset.id)) block.open = true;
+      rawList.append(block);
+    }
+    updateRawToggle();
+  }
+
+  async function load() {
+    try {
+      const data = await request("/api/scans/" + encodeURIComponent(id));
+      renderHead(data.report);
+      renderInforme(data.report);
+      renderRaw(data.scans);
+      if (data.report.status === "running" && !timer) {
+        timer = setTimeout(() => { timer = null; load(); }, 1500);
+      }
+    } catch (error) {
+      status.className = "status error";
+      status.textContent = error.message;
+    }
+  }
+
+  load();
+</script>`;
+}
+
+export function resultadoPage(id: string): string {
+  return layout(
+    "resultados",
+    `<p><a class="back-link" href="/resultados">← Resultados</a></p>
+<h1 class="page-title">Informe</h1>
+<section class="panel" id="detail-panel" data-id="${escapeAttr(id)}">
+  <div class="detail-head" id="detail-head"></div>
+  <p id="detail-status" class="status"></p>
+  <div class="detail-switch">
+    <div class="layout-switch" role="group" aria-label="Modo de visualización">
+      <button id="view-informe" type="button" aria-pressed="true">Informe</button>
+      <button id="view-raw" type="button" aria-pressed="false">Raw</button>
+    </div>
+  </div>
+  <div id="panel-informe" class="view-panel"></div>
+  <div id="panel-raw" class="view-panel" hidden>
+    <div class="raw-toolbar">
+      <button id="raw-toggle" class="btn btn-sm btn-ghost" type="button" aria-pressed="false">Abrir todos</button>
+    </div>
+    <div id="raw-list"></div>
+  </div>
+</section>
+${resultadoScript()}`
   );
 }

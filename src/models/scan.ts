@@ -39,7 +39,8 @@ async function execute(cmd: string[], label: string, input?: string): Promise<st
   ]);
 
   if (exitCode !== 0) {
-    const detail = stderr.trim() || stdout.trim() || "sin detalles";
+    const clean = (text: string) => text.replace(/\u001b\[[0-9;]*m/g, "").trim();
+    const detail = [clean(stdout), clean(stderr)].filter(Boolean).join(" · ") || "sin detalles";
     if (/could not find massdns binary/i.test(detail)) {
       throw new Error("Falta el binario massdns, requerido por shuffledns.");
     }
@@ -134,7 +135,7 @@ export async function runCero(target: string): Promise<string[]> {
   return results;
 }
 
-/** Crawlea el target con katana y extrae los dominios únicos con unfurl. */
+/** Crawlea el target con katana y devuelve dominios relacionados y URLs del crawl. */
 export async function runKatana(target: string): Promise<string[]> {
   const rawPath = `${Bun.env.TMPDIR ?? "/tmp"}/raccoon-katana-${crypto.randomUUID()}.txt`;
 
@@ -152,15 +153,63 @@ export async function runKatana(target: string): Promise<string[]> {
     const crawlOutput = (await rawFile.exists()) ? await rawFile.text() : "";
     const stdout = await execute(["unfurl", "--unique", "domains"], "unfurl", crawlOutput);
 
-    const results = stdout
+    const domains = stdout
       .split(/\r?\n/)
       .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim().toLowerCase())
       .filter((line) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(line));
 
-    await saveOutput("katana", results);
-    return results;
+    // Conserva la URL tal cual la imprime katana (query y fragmentos incluidos).
+    const urls = crawlOutput
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
+      .filter((line) => /^https?:\/\//i.test(line))
+      .filter((line) => {
+        try {
+          const url = new URL(line);
+          return url.protocol === "http:" || url.protocol === "https:";
+        } catch {
+          return false;
+        }
+      });
+
+    const uniqueDomains = [...new Set(domains)];
+    const uniqueUrls = [...new Set(urls)];
+    await saveOutput("katana", uniqueDomains);
+    await saveOutput("katana-urls", uniqueUrls);
+    return [...uniqueDomains, ...uniqueUrls];
   } finally {
     Bun.spawnSync({ cmd: ["rm", "-f", rawPath], stdout: "ignore", stderr: "ignore" });
+  }
+}
+
+/** Consulta las URLs históricas del target en gau y las devuelve deduplicadas. */
+export async function runGau(target: string): Promise<string[]> {
+  const outputPath = `${Bun.env.TMPDIR ?? "/tmp"}/raccoon-gau-${crypto.randomUUID()}.txt`;
+
+  try {
+    // Equivale a: gau --threads 5 target.com --o gauoutput.txt
+    await execute(["gau", "--threads", "5", target, "--o", outputPath], "gau");
+
+    const outputFile = Bun.file(outputPath);
+    const rawOutput = (await outputFile.exists()) ? await outputFile.text() : "";
+    const urls = rawOutput
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
+      .filter((line) => /^https?:\/\//i.test(line))
+      .filter((line) => {
+        try {
+          const url = new URL(line);
+          return url.protocol === "http:" || url.protocol === "https:";
+        } catch {
+          return false;
+        }
+      });
+
+    const unique = [...new Set(urls)];
+    await saveOutput("gau", unique);
+    return unique;
+  } finally {
+    Bun.spawnSync({ cmd: ["rm", "-f", outputPath], stdout: "ignore", stderr: "ignore" });
   }
 }
 
@@ -300,6 +349,7 @@ export const scanModules: Record<
   analyticsrelationships: { resultType: "domain", run: runAnalyticsRelationships },
   cero: { resultType: "domain", run: runCero },
   katana: { resultType: "domain", run: runKatana },
+  gau: { resultType: "url", run: runGau },
   alterx: { resultType: "subdomain", run: runAlterx },
   crtsh: { resultType: "subdomain", run: runCrtSh },
   ctfr: { resultType: "subdomain", run: runCtfr },

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { databasePath, initializeDatabase } from "../../db/init";
-import { classifyResult } from "./classify";
+import { classifyResult, type ResultType } from "./classify";
 
 await initializeDatabase();
 
@@ -58,7 +58,7 @@ export function getSubdomains(target: string): string[] {
   return (selectSubdomains.all(target) as { value: string }[]).map((row) => row.value);
 }
 
-export type ResultType = "domain" | "subdomain";
+export type { ResultType } from "./classify";
 export type GroupedResults = Record<ResultType, string[]>;
 export type RunStatus = "running" | "done" | "error";
 
@@ -172,7 +172,7 @@ const deleteAllRunRows = db.prepare("DELETE FROM scan_runs");
 
 function groupedResults(scanId: number): GroupedResults {
   const rows = selectResults.all(scanId) as ResultRow[];
-  const grouped: GroupedResults = { domain: [], subdomain: [] };
+  const grouped: GroupedResults = { domain: [], subdomain: [], url: [] };
   for (const row of rows) grouped[row.type].push(row.value);
   return grouped;
 }
@@ -226,8 +226,10 @@ export function saveScan(
 
   const storeResults = db.transaction(() => {
     for (const value of results) {
-      const finding = value.trim().toLowerCase();
-      insertScanResult.run(id, classifyResult(finding, target), finding);
+      const trimmed = value.trim();
+      const type = classifyResult(trimmed, target);
+      const finding = type === "url" ? trimmed : trimmed.toLowerCase();
+      insertScanResult.run(id, type, finding);
     }
   });
   storeResults();
@@ -257,7 +259,7 @@ export function getScanGroups(): ScanGroup[] {
       current_module: data.current_module,
       error: data.error,
       modules: [...data.modules],
-      results: { domain: [], subdomain: [] },
+      results: { domain: [], subdomain: [], url: [] },
     });
     fromRun.add(data.id);
   }
@@ -275,7 +277,7 @@ export function getScanGroups(): ScanGroup[] {
         current_module: "",
         error: "",
         modules: [],
-        results: { domain: [], subdomain: [] },
+        results: { domain: [], subdomain: [], url: [] },
       };
       groups.set(id, group);
     }
@@ -285,11 +287,15 @@ export function getScanGroups(): ScanGroup[] {
 
     let types = seen.get(id);
     if (!types) {
-      types = { domain: new Set<string>(), subdomain: new Set<string>() };
+      types = {
+        domain: new Set<string>(),
+        subdomain: new Set<string>(),
+        url: new Set<string>(),
+      };
       seen.set(id, types);
     }
     const results = groupedResults(row.id);
-    for (const type of ["domain", "subdomain"] as ResultType[]) {
+    for (const type of ["domain", "subdomain", "url"] as ResultType[]) {
       for (const value of results[type]) {
         if (types[type].has(value)) continue;
         types[type].add(value);
@@ -299,6 +305,15 @@ export function getScanGroups(): ScanGroup[] {
   }
 
   return [...groups.values()].reverse();
+}
+
+/** Informe completo y resultados de cada herramienta, en orden de ejecución. */
+export function getReport(id: string): { report: ScanGroup | null; scans: Scan[] } {
+  const groups = getScanGroups();
+  const report =
+    groups.find((group) => group.id === id) ??
+    (/^\d+$/.test(id) ? groups.find((group) => group.id === `legacy-${id}`) ?? null : null);
+  return { report, scans: report ? getScansByGroup(report.id) : [] };
 }
 
 /** Borra un informe (por id de grupo) o un escaneo antiguo (por id numérico). */
