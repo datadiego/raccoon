@@ -19,12 +19,17 @@ const massdnsDir = `${toolsDir}/massdns`;
 const ctfrDir = `${toolsDir}/ctfr`;
 const ctfrVenv = `${toolsDir}/ctfr-venv`;
 const analyticsDir = `${toolsDir}/AnalyticsRelationships`;
+const sublist3rDir = `${toolsDir}/Sublist3r`;
+const sublist3rVenv = `${toolsDir}/sublist3r-venv`;
 const reconFtwDir = `${home}/reconftw`;
 
 /** Orden en el que se muestran los módulos en /configuración. */
 export const moduleOrder = [
   "resolvalid",
   "shuffledns",
+  "subfinder",
+  "assetfinder",
+  "sublist3r",
   "alterx",
   "crtsh",
   "ctfr",
@@ -40,6 +45,9 @@ export const moduleOrder = [
 export const moduleTitles: Record<string, string> = {
   resolvalid: "resolvalid (resolvers)",
   shuffledns: "shuffledns",
+  subfinder: "subfinder",
+  assetfinder: "assetfinder",
+  sublist3r: "Sublist3r",
   alterx: "alterx + dnsx",
   crtsh: "crt.sh + httpx",
   ctfr: "ctfr",
@@ -77,6 +85,33 @@ export const installSteps: Record<string, InstallStep[]> = {
     {
       label: "Instalar massdns",
       cmd: ["install", "-m", "755", `${massdnsDir}/bin/massdns`, `${goBin}/massdns`],
+    },
+  ],
+  subfinder: [
+    goInstall("Instalar subfinder", "github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"),
+  ],
+  assetfinder: [
+    goInstall("Instalar assetfinder", "github.com/tomnomnom/assetfinder@latest"),
+  ],
+  sublist3r: [
+    prepareDirs,
+    {
+      label: "Clonar Sublist3r",
+      cmd: ["git", "clone", "--depth", "1", "https://github.com/aboul3la/Sublist3r.git", sublist3rDir],
+      skipIfExists: sublist3rDir,
+    },
+    { label: "Crear entorno virtual", cmd: ["python3", "-m", "venv", sublist3rVenv] },
+    {
+      label: "Instalar dependencias de Sublist3r",
+      cmd: [`${sublist3rVenv}/bin/pip`, "install", "-r", `${sublist3rDir}/requirements.txt`],
+    },
+    {
+      label: "Crear ejecutable Sublist3r",
+      write: {
+        path: `${goBin}/sublist3r`,
+        content: `#!/usr/bin/env bash\nexec "${sublist3rVenv}/bin/python" "${sublist3rDir}/sublist3r.py" "$@"\n`,
+        mode: 0o755,
+      },
     },
   ],
   alterx: [

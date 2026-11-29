@@ -139,6 +139,51 @@ export async function runShuffleDns(target: string): Promise<string[]> {
   }
 }
 
+/** Descubre subdominios de forma pasiva con subfinder. */
+export async function runSubfinder(target: string): Promise<string[]> {
+  const stdout = await execute(
+    ["subfinder", "-d", target, "-silent"],
+    "subfinder"
+  );
+  const results = [...new Set(
+    stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+  )];
+  await saveOutput("subfinder", results);
+  return results;
+}
+
+/** Descubre subdominios pasivos con assetfinder. */
+export async function runAssetfinder(target: string): Promise<string[]> {
+  const stdout = await execute(
+    ["assetfinder", "--subs-only", target],
+    "assetfinder"
+  );
+  const results = [...new Set(
+    stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+  )];
+  await saveOutput("assetfinder", results);
+  return results;
+}
+
+/** Enumera subdominios OSINT con Sublist3r, sin activar su fuerza bruta. */
+export async function runSublist3r(target: string): Promise<string[]> {
+  const stdout = await execute(
+    ["sublist3r", "-d", target, "-n"],
+    "sublist3r"
+  );
+  const results = [...new Set(hostnamesFromOutput(stdout))].filter(
+    (hostname) => hostname !== target
+  );
+  await saveOutput("sublist3r", results);
+  return results;
+}
+
 /** Busca dominios relacionados a partir del ID de Google Analytics del target. */
 export async function runAnalyticsRelationships(target: string): Promise<string[]> {
   const stdout = await execute(
@@ -487,6 +532,9 @@ export const scanModules: Record<
   { resultType: ResultType; run: (target: string) => Promise<string[]> }
 > = {
   shuffledns: { resultType: "subdomain", run: runShuffleDns },
+  subfinder: { resultType: "subdomain", run: runSubfinder },
+  assetfinder: { resultType: "subdomain", run: runAssetfinder },
+  sublist3r: { resultType: "subdomain", run: runSublist3r },
   analyticsrelationships: { resultType: "domain", run: runAnalyticsRelationships },
   dig: { resultType: "domain", run: runDig },
   whois: { resultType: "domain", run: runWhois },
@@ -516,6 +564,9 @@ export function orderModules(modules: string[]): string[] {
 /** Binarios que necesita cada módulo; se usa para deshabilitar los no instalados en /scan. */
 export const moduleBinaries: Record<string, string[]> = {
   shuffledns: ["shuffledns", "massdns"],
+  subfinder: ["subfinder"],
+  assetfinder: ["assetfinder"],
+  sublist3r: ["sublist3r"],
   analyticsrelationships: ["analyticsrelationships"],
   dig: ["dig"],
   whois: ["whois"],

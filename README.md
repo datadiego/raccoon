@@ -6,7 +6,7 @@ tanto como informe agregado como por la salida de cada herramienta.
 
 ## Uso
 
-Necesitas Bun y Go en el `PATH`. Entra en la app y usa la pestaña **Configuración**:
+Necesitas Bun y Go 1.26 o superior en el `PATH` (lo requiere `subfinder`). Entra en la app y usa la pestaña **Configuración**:
 en el apartado **Módulos** puedes instalar cada herramienta por separado con un clic. Los módulos
 que requieren sudo (`dig`, `whois` y ReconFTW) muestran los comandos para copiar y pegar; los
 scripts de `install/` se conservan como referencia, pero ya no son el mecanismo de instalación.
@@ -18,7 +18,7 @@ bun run dev      # o: bun run start
 
 ### Docker
 
-El `Dockerfile` parte de `oven/bun:1.4`, copia Go desde la imagen `golang:1.24` e instala solo las
+El `Dockerfile` parte de `oven/bun:1.4`, copia Go desde la imagen `golang:1.26` e instala solo las
 dependencias base (`build-essential`, `git`, `make`, Python 3 con venv). Las herramientas se
 instalan desde **Configuración → Módulos** tras entrar. Para levantarla:
 
@@ -79,7 +79,8 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `GET /api/resolvers`: lista los resolvers guardados.
 - `DELETE /api/resolvers`: vacía la lista.
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["shuffledns"] }`: crea el informe
-  y lanza los módulos en segundo plano (`shuffledns`, `alterx`, `crtsh`, `ctfr`,
+  y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`,
+  `alterx`, `crtsh`, `ctfr`,
   `analyticsrelationships`, `cero`, `dig`, `whois`, `katana`, `gau` y `reconftw`); responde enseguida con
   `{ "groupId", "target", "modules" }`.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
@@ -103,10 +104,10 @@ Al pasar el ratón (o al enfocar con el teclado) cada módulo muestra una descri
 hace, basada en los repositorios originales de las herramientas, y una indicación de su
 velocidad con un color distinto para cada categoría: **rápido** (verde), **normal** (rosa),
 **lento** (amarillo), **extremadamente lento** (rojo) y **varía dependiendo del sitio** (azul).
-La clasificación actual es: `cero`, `analyticsrelationships` y `dig` rápidos; `shuffledns`, `ctfr`
-y `whois` normales (fuerza bruta sobre la wordlist editable, consulta a crt.sh y respuesta del
-servidor WHOIS respectivamente);
-`katana` extremadamente lento (crawling);
+La clasificación actual es: `cero`, `analyticsrelationships`, `subfinder`, `assetfinder` y `dig`
+rápidos; `shuffledns`, `ctfr` y `whois` normales (fuerza bruta sobre la wordlist editable, consulta
+a crt.sh y respuesta del servidor WHOIS respectivamente);
+`Sublist3r` lento (consulta a varios motores con esperas); `katana` extremadamente lento (crawling);
 `gau` varía según cuántas URLs históricas haya en cada proveedor;
 `reconftw` extremadamente lento (framework completo); y
 `alterx + dnsx` y `crt.sh + httpx` varían según los subdominios semilla, las pasadas iterativas
@@ -135,6 +136,24 @@ El módulo `shuffledns` ejecuta:
 
 ```sh
 shuffledns -mode bruteforce -d <target> -w wordlist.txt -r <resolvers de SQLite> -silent
+```
+
+El módulo `subfinder` ejecuta:
+
+```sh
+subfinder -d <target> -silent
+```
+
+El módulo `assetfinder` ejecuta:
+
+```sh
+assetfinder --subs-only <target>
+```
+
+El módulo `Sublist3r` ejecuta (sin su modo de fuerza bruta):
+
+```sh
+sublist3r -d <target> -n
 ```
 
 El módulo `analyticsrelationships` ejecuta:
@@ -240,7 +259,8 @@ hasta tres veces con esperas de 2 y 4 segundos antes de dar el error por definit
 La salida de cada módulo se muestra en la página, se guarda en
 `data/<modulo>-output.txt` y cada escaneo se registra en la tabla `scans` de SQLite con su
 target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
-(`shuffledns`, `alterx`, `crtsh` y `ctfr` → subdominios, `analyticsrelationships`, `cero`, `dig`,
+(`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`, `alterx`, `crtsh` y `ctfr` → subdominios,
+`analyticsrelationships`, `cero`, `dig`,
 `whois` y `katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs y `reconftw`
 → subdominios y URLs) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
@@ -270,8 +290,9 @@ bloque por herramienta en orden de ejecución (`id ASC`), con `Dominios:`, `Subd
 (`?view=raw`) para
 poder compartirlo; los textos se construyen con `textContent`, sin inyectar HTML.
 La wordlist por defecto es `wordlist.txt` (editable). Requiere `shuffledns`, `massdns`,
-`analyticsrelationships`, `cero`, `dig`, `whois`, `katana`, `gau`, `unfurl`, `alterx`, `dnsx`,
-`crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y ReconFTW clonado en `~/reconftw`. Cada uno
+`subfinder`, `assetfinder`, `Sublist3r`, `analyticsrelationships`, `cero`, `dig`, `whois`, `katana`,
+`gau`, `unfurl`, `alterx`, `dnsx`, `crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y ReconFTW
+clonado en `~/reconftw`. Cada uno
 se instala desde **Configuración → Módulos**; los que necesitan sudo muestran ahí sus comandos.
 
 En pantallas estrechas (≤720 px) las pestañas se ocultan y se abre un menú burger con los mismos

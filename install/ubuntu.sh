@@ -48,6 +48,10 @@ go install github.com/glebarez/cero@latest
 
 go install -v github.com/projectdiscovery/shuffledns/cmd/shuffledns@latest
 
+go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
+
+go install github.com/tomnomnom/assetfinder@latest
+
 go install github.com/projectdiscovery/katana/cmd/katana@latest
 
 go install github.com/lc/gau/v2/cmd/gau@latest
@@ -74,6 +78,19 @@ cat > "${HOME}/go/bin/ctfr" <<EOF
 exec "$CTFR_VENV/bin/python" "$CTFR_DIR/ctfr.py" "\$@"
 EOF
 chmod +x "${HOME}/go/bin/ctfr"
+
+SUBLIST3R_DIR="${HOME}/recon-tools/Sublist3r"
+SUBLIST3R_VENV="${HOME}/recon-tools/sublist3r-venv"
+if [ ! -d "$SUBLIST3R_DIR" ]; then
+  git clone --depth 1 https://github.com/aboul3la/Sublist3r.git "$SUBLIST3R_DIR"
+fi
+python3 -m venv "$SUBLIST3R_VENV"
+"$SUBLIST3R_VENV/bin/pip" install -r "$SUBLIST3R_DIR/requirements.txt"
+cat > "${HOME}/go/bin/sublist3r" <<EOF
+#!/usr/bin/env bash
+exec "$SUBLIST3R_VENV/bin/python" "$SUBLIST3R_DIR/sublist3r.py" "\$@"
+EOF
+chmod +x "${HOME}/go/bin/sublist3r"
 
 MASSDNS_DIR="${HOME}/recon-tools/massdns"
 if [ ! -d "$MASSDNS_DIR" ]; then

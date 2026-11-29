@@ -672,6 +672,9 @@ function scanScript(): string {
   const flowCount = document.getElementById("flow-count");
   const flowInfo = {
     shuffledns: { label: "shuffledns", subtitle: "fuerza bruta DNS", kind: "subdomain" },
+    subfinder: { label: "subfinder", subtitle: "fuentes pasivas", kind: "subdomain" },
+    assetfinder: { label: "assetfinder", subtitle: "dominios relacionados", kind: "subdomain" },
+    sublist3r: { label: "Sublist3r", subtitle: "OSINT + motores", kind: "subdomain" },
     alterx: { label: "alterx + dnsx", subtitle: "permutaciones", kind: "subdomain" },
     crtsh: { label: "crt.sh + httpx", subtitle: "Certificate Transparency", kind: "subdomain" },
     ctfr: { label: "ctfr", subtitle: "crt.sh HTTPS", kind: "subdomain" },
@@ -1110,6 +1113,9 @@ export async function scanPage(): Promise<string> {
           <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
         </div>
         ${await moduleCheckbox("shuffledns", "shuffledns", "Fuerza subdominios con una wordlist sobre MassDNS y resuelve los válidos filtrando wildcards; usa los resolvers validados.", "normal")}
+        ${await moduleCheckbox("subfinder", "subfinder", "Descubre subdominios de forma pasiva con subfinder, combinando fuentes OSINT seleccionadas como certificados, motores de búsqueda y APIs, sin enviar tráfico directo al objetivo.", "rápido")}
+        ${await moduleCheckbox("assetfinder", "assetfinder", "Encuentra dominios y subdominios potencialmente relacionados con el objetivo usando fuentes pasivas como crt.sh, certspotter, Wayback Machine o VirusTotal, sin enviar tráfico directo.", "rápido")}
+        ${await moduleCheckbox("sublist3r", "Sublist3r", "Enumera subdominios con Sublist3r a partir de motores de búsqueda y fuentes OSINT como Netcraft, Virustotal, DNSdumpster y Certificate Transparency; sin activar su módulo de fuerza bruta.", "lento")}
         ${await moduleCheckbox("alterx", "alterx + dnsx", "Genera permutaciones de los subdominios ya encontrados con AlterX y dnsx comprueba cuáles resuelven; repite con los hallazgos nuevos.", "varía dependiendo del sitio")}
         ${await moduleCheckbox("crtsh", "crt.sh + httpx", "Consulta en paralelo cuatro fuentes de Certificate Transparency (crt.sh, certspotter, crt.name y Shodan CTL) para enumerar subdominios; httpx filtra los que responden.", "varía dependiendo del sitio")}
         ${await moduleCheckbox("ctfr", "ctfr", "Abusa de los registros de Certificate Transparency de crt.sh para obtener subdominios HTTPS del objetivo, sin wordlist ni fuerza bruta.", "normal")}

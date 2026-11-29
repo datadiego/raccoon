@@ -93,7 +93,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Cada escaneo se guarda en la tabla `scans` (target, módulo, tipo de resultado del módulo
   en `module_type` y fecha).
 - `src/models/scan.ts` define `scanModules` con el tipo de resultado de cada módulo:
-  `shuffledns` → `subdomain`, `alterx` → `subdomain`, `crtsh` → `subdomain`,
+  `shuffledns` → `subdomain`, `subfinder` → `subdomain`, `assetfinder` → `subdomain`,
+  `Sublist3r` → `subdomain`, `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
   `dig` → `domain`, `whois` → `domain`, `katana` → `domain` (y además URLs del crawl),
   `gau` → `url` y `reconftw` → `subdomain` (y además URLs; `saveScan` clasifica cada hallazgo).
@@ -119,6 +120,14 @@ Los servidores dns validos deben almacenarse en sqlite.
   `webs/webs_all.txt` y `webs/url_extract.txt`: normaliza y deduplica subdominios, valida URLs
   `http(s)` con `new URL` y las conserva tal cual (query y fragmentos incluidos). Todo se guarda
   en `data/reconftw-output.txt`. El tooltip y el README incluyen el aviso exacto del modo activo.
+- `subfinder` ejecuta `subfinder -d <target> -silent` sin shell, recoge los subdominios de fuentes
+  pasivas, los deduplica y guarda `data/subfinder-output.txt`. Declara
+  `resultType: "subdomain"`, checkbox en Subdominios y tooltip `rápido`.
+- `assetfinder` ejecuta `assetfinder --subs-only <target>` sin shell, deduplica y guarda
+  `data/assetfinder-output.txt`. `Sublist3r` ejecuta `sublist3r -d <target> -n` (sin `-b`, para no
+  activar subbrute), limpia ANSI y mensajes con `hostnamesFromOutput()`, descarta el objetivo
+  exacto, deduplica y guarda `data/sublist3r-output.txt`. Ambos declaran
+  `resultType: "subdomain"`; tooltips `rápido` y `lento` respectivamente.
 - `alterx` usa los subdominios guardados para el target (`getSubdomains` en `db.ts`) como
   semilla y encadena `alterx | dnsx` por stdin; sin shell. Si no hay semillas, avisa de que
   hay que ejecutar `shuffledns` primero.
@@ -272,15 +281,14 @@ Los servidores dns validos deben almacenarse en sqlite.
   `rápido` → `--speed-fast` (#8ec07c), `normal` → `--speed-normal` (#d3869b),
   `lento` → `--speed-slow` (#fabd2f), `extremadamente lento` → `--speed-very-slow` (#fb4934)
   y `varía dependiendo del sitio` → `--speed-varies` (#83a598).
-- Clasificación: `cero` y `analyticsrelationships` rápidos (consultas <1-1 s), `shuffledns` y
-  `ctfr` normales (fuerza bruta DNS sobre una wordlist pequeña y consulta a crt.sh),
-  `katana` extremadamente lento
-  (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya en cada proveedor y
-  `reconftw` extremadamente lento (framework completo);
+- Clasificación: `cero`, `analyticsrelationships`, `subfinder`, `assetfinder` y `dig` rápidos
+  (fuentes pasivas o consultas breves), `shuffledns` y `ctfr` normales (fuerza bruta DNS sobre una
+  wordlist pequeña y consulta a crt.sh), `Sublist3r` lento (varios motores con esperas),
+  `katana` extremadamente lento (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya
+  en cada proveedor y `reconftw` extremadamente lento (framework completo);
   `alterx + dnsx` varía según los subdominios semilla
   (hasta 5 pasadas iterativas con `alterx` y `dnsx`) y `crt.sh + httpx` varía según cuántos
-  hosts haya que probar. La categoría `lento` sigue disponible
-  en la paleta para futuros módulos; ninguno la usa actualmente.
+  hosts haya que probar.
 - Los botones de selección son switches: si ya están todos marcados, otra pulsación los
   desmarca; el estado se refleja con la clase `active` y se sincroniza con los checkboxes.
 - `analyticsrelationships` usa `--url https://<target> --chain-mode` y filtra avisos/ANSI.
@@ -294,14 +302,17 @@ Los servidores dns validos deben almacenarse en sqlite.
 - La instalación ya no depende de un script que instala todo: `src/models/installer.ts` define
   recetas por herramienta (`installSteps`) con comandos fijos ejecutados con `Bun.spawn` sin shell.
   `POST /api/install/:module` valida el nombre contra esa whitelist y devuelve un resumen de los
-  pasos. Las recetas cubren `resolvalid`, `shuffledns` + `massdns`, `alterx` + `dnsx`,
+  pasos. Las recetas cubren `resolvalid`, `shuffledns` + `massdns`, `subfinder` (v2, requiere Go
+  1.26), `assetfinder`, `Sublist3r` (clon en `~/recon-tools/Sublist3r`, venv en
+  `~/recon-tools/sublist3r-venv` y wrapper en `~/go/bin/sublist3r`), `alterx` + `dnsx`,
   `crt.sh` v3 + `httpx`, `ctfr` (venv en `~/recon-tools/ctfr-venv` con wrapper en `~/go/bin/ctfr`),
   `analyticsrelationships` (clon en `~/recon-tools`, nunca dentro del repo), `cero`, `katana` +
   `unfurl` y `gau` v2. Los clones auxiliares siguen en `~/recon-tools`.
 - Las herramientas que requieren sudo o scripts interactivos (`dig` con `dnsutils`/`bind-utils`,
   `whois` y el `install.sh` de ReconFTW) no se lanzan desde la app: `/configuración` muestra los
   comandos apt/dnf (detectados con `Bun.which`) para copiar y pegar. Los módulos Go necesitan Go en
-  el `PATH`; la receta añade `/usr/local/go/bin` y `~/go/bin` al `PATH` de los procesos.
+  el `PATH` (1.26+ por `subfinder`); la receta añade `/usr/local/go/bin` y `~/go/bin` al `PATH` de
+  los procesos.
 - `/configuración` renderiza de forma asíncrona un listado con el estado de cada herramienta
   (`missingFor()`, que reutiliza `missingBinaries()` salvo para `resolvalid`) y un botón
   **Instalar** o un bloque **Ver comandos**. Las dos secciones (**Módulos** y **Contraseña**) son
@@ -313,7 +324,7 @@ Los servidores dns validos deben almacenarse en sqlite.
   `install/AnalyticsRelationships/` heredado de versiones anteriores.
 
 ### Docker
-- `Dockerfile` parte de `oven/bun:1.4`, copia `/usr/local/go` desde una etapa `golang:1.24` e
+- `Dockerfile` parte de `oven/bun:1.4`, copia `/usr/local/go` desde una etapa `golang:1.26` e
   instala solo dependencias base (`build-essential`, `ca-certificates`, `git`, `make`, Python 3
   con venv). No ejecuta scripts de instalación: las herramientas se instalan desde
   **Configuración → Módulos**. `ENV PATH` incluye `/usr/local/go/bin` y `/root/go/bin`;
