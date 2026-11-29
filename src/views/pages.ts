@@ -1,4 +1,5 @@
 import {
+  dependencyGroups,
   isInstallable,
   manualCommands,
   moduleOrder,
@@ -447,6 +448,25 @@ const styles = `
   .settings-form .btn-primary { margin-top: 4px; }
 
   .config-section > .panel { margin-bottom: 0; }
+  .deps-note {
+    margin: 0 0 12px; font-size: 11px; line-height: 1.5; color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .deps-note a { color: var(--accent); }
+  .dep-item { align-items: stretch; }
+  .install-code.deps-code {
+    position: relative; top: auto; right: auto; z-index: auto; flex: 1 1 100%;
+    width: 100%; min-width: 0; margin-top: 4px; padding-right: 34px;
+  }
+  .deps-code .copy-icon {
+    position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; margin: 0; padding: 0;
+    color: var(--muted); background: transparent; border: 1px solid transparent;
+    border-radius: 5px; cursor: pointer;
+  }
+  .deps-code .copy-icon:hover,
+  .deps-code .copy-icon.copied { color: var(--accent); border-color: var(--border); }
   .install-list { display: grid; gap: 8px; }
   .install-item {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
@@ -1908,10 +1928,20 @@ function configuracionScript(): string {
     copyButton.addEventListener("click", async () => {
       const code = document.getElementById(copyButton.getAttribute("data-copy"));
       try {
-        await navigator.clipboard.writeText(code.textContent);
-        copyButton.textContent = "Copiado";
+        const text = code.cloneNode(true);
+        text.querySelectorAll("button").forEach((button) => button.remove());
+        await navigator.clipboard.writeText(text.textContent.trim());
+        copyButton.classList.add("copied");
+        copyButton.setAttribute("aria-label", "Copiado");
+        copyButton.setAttribute("title", "Copiado");
+        window.setTimeout(() => {
+          copyButton.classList.remove("copied");
+          copyButton.setAttribute("aria-label", "Copiar");
+          copyButton.setAttribute("title", "Copiar");
+        }, 1200);
       } catch {
-        copyButton.textContent = "No se pudo copiar";
+        copyButton.setAttribute("aria-label", "No se pudo copiar");
+        copyButton.setAttribute("title", "No se pudo copiar");
       }
     });
   }
@@ -1920,6 +1950,15 @@ function configuracionScript(): string {
 
 export async function configuracionPage(): Promise<string> {
   const status = await modulesStatus();
+  const depBlocks = dependencyGroups().map((group, index) => {
+    const id = `commands-deps-${index}`;
+    return `<div class="install-item dep-item">
+      <div class="install-info">
+        <strong>${escapeAttr(group.label)}</strong>
+      </div>
+      <div id="${id}" class="install-code deps-code">${escapeAttr(group.commands.join("\n"))}<button class="copy-icon" data-copy="${id}" type="button" aria-label="Copiar" title="Copiar"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button></div>
+    </div>`;
+  }).join("\n");
   const modules = moduleOrder.map((module) => {
     const missing = status[module] ?? [];
     const commands = manualCommands(module);
@@ -1947,6 +1986,20 @@ export async function configuracionPage(): Promise<string> {
   return layout(
     "configuracion",
     `<h1 class="page-title">Configuración</h1>
+<details class="module-category config-section">
+  <summary>Dependencias del sistema</summary>
+  <section class="panel">
+    <p class="deps-note">
+      Instala antes estos requisitos: Go 1.26 o superior
+      (<a href="https://go.dev/doc/install" target="_blank" rel="noopener">instrucciones</a>),
+      gcc y make (compilan <code>massdns</code>), git, Python 3 con <code>venv</code> y
+      <code>pip</code>, y curl.
+    </p>
+    <div class="install-list">
+      ${depBlocks}
+    </div>
+  </section>
+</details>
 <details class="module-category config-section">
   <summary>Módulos</summary>
   <section class="panel">

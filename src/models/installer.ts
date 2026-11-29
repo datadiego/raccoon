@@ -83,7 +83,7 @@ export const installSteps: Record<string, InstallStep[]> = {
       cmd: ["git", "clone", "--depth", "1", "https://github.com/blechschmidt/massdns.git", massdnsDir],
       skipIfExists: massdnsDir,
     },
-    { label: "Compilar massdns", cmd: ["make", "-C", massdnsDir] },
+    { label: "Compilar massdns (requiere gcc y make)", cmd: ["make", "-C", massdnsDir] },
     {
       label: "Instalar massdns",
       cmd: ["install", "-m", "755", `${massdnsDir}/bin/massdns`, `${goBin}/massdns`],
@@ -174,10 +174,6 @@ export const installSteps: Record<string, InstallStep[]> = {
  * para que el usuario los copie y pegue, nunca se ejecutan desde la app.
  */
 const manualSteps: Record<string, { apt: string[]; dnf: string[] }> = {
-  shuffledns: {
-    apt: ["sudo apt-get update", "sudo apt-get install -y build-essential"],
-    dnf: ["sudo dnf install -y gcc make"],
-  },
   dig: {
     apt: ["sudo apt-get update", "sudo apt-get install -y dnsutils"],
     dnf: ["sudo dnf install -y bind-utils"],
@@ -225,6 +221,30 @@ export function manualCommands(module: string): string[] {
     ...steps.apt.map((command) => `[Ubuntu/Debian] ${withSudo(command)}`),
     ...steps.dnf.map((command) => `[Fedora/RHEL] ${withSudo(command)}`),
   ];
+}
+
+/** Prerrequisitos del sistema, mostrados encima de la lista de módulos. */
+export function dependencyGroups(): { label: string; commands: string[] }[] {
+  return [
+    {
+      label: "Ubuntu/Debian",
+      commands: [
+        "sudo apt-get update && sudo apt-get install -y build-essential git python3 python3-venv python3-pip curl",
+      ],
+    },
+    {
+      label: "Arch",
+      commands: [
+        "sudo pacman -S --needed base-devel git python python-pip curl",
+      ],
+    },
+    {
+      label: "Fedora/RHEL",
+      commands: [
+        "sudo dnf install -y gcc make git python3 python3-pip curl",
+      ],
+    },
+  ].map((group) => ({ ...group, commands: group.commands.map(withSudo) }));
 }
 
 export function isInstallable(module: string): boolean {

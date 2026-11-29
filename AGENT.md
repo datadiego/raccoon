@@ -353,15 +353,27 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Las herramientas que requieren sudo o scripts interactivos (`dig` con `dnsutils`/`bind-utils`,
   `whois` y el `install.sh` de ReconFTW) no se lanzan desde la app: `/configuración` muestra los
   comandos apt/dnf (detectados con `Bun.which`) para copiar y pegar. `shuffledns` es instalable
-  desde la app, pero compilar `massdns` necesita `gcc`/`make`: `manualSteps.shuffledns` muestra
-  `build-essential` (apt) o `gcc make` (dnf) y `/configuración` muestra a la vez **Ver comandos** e
-  **Instalar** cuando un módulo tiene ambas cosas. Los mensajes de error priorizan `stderr` sobre
-  `stdout` y descartan los `make: Entering/Leaving directory`, que ocultaban el error real del
-  compilador. Los módulos Go necesitan Go en el `PATH` (1.26+ por `subfinder`); la receta añade
-  `/usr/local/go/bin` y `~/go/bin` al `PATH` de los procesos.
+  desde la app, pero compilar `massdns` necesita `gcc`/`make`; si faltan, el error de
+  **Compilar massdns** lo indica. Los mensajes de error priorizan `stderr` sobre `stdout` y descartan
+  los `make: Entering/Leaving directory`, que ocultaban el error real del compilador. Los módulos Go
+  necesitan Go en el `PATH` (1.26+ por `subfinder`); la receta añade `/usr/local/go/bin` y `~/go/bin`
+  al `PATH` de los procesos.
+- `dependencyGroups()` devuelve los prerrequisitos para Ubuntu/Debian (`build-essential`,
+  `python3-venv`), Arch (`base-devel`, `python`, `python-pip`) y Fedora/RHEL (`gcc make`, `python3`),
+  más `git` y `curl`; Go no se incluye porque 1.26+ se instala desde https://go.dev/doc/install.
+  `/configuración` los muestra en una sección `<details class="module-category config-section">`
+  llamada **Dependencias del sistema**, cerrada por defecto y situada antes de **Módulos**. Cada distro
+  es un `.install-item` en su propia fila, con el título arriba y el `.install-code.deps-code`
+  (`flex: 1 1 100%`) debajo; resetea `top`/`right`/`z-index`
+  del `.install-code` de los popups, o el bloque se sale del contenedor) y un botón `.copy-icon` con
+  SVG de portapapeles, colocado a la derecha dentro del bloque; Ubuntu usa un único comando con `&&`
+  para no repetir líneas. El script clona el bloque y elimina los `<button>` para copiar solo el texto,
+  y el icono cambia de `title`/`aria-label` durante 1,2 s sin perder el SVG. Bun no se menciona: si la
+  app está corriendo, ya está instalado.
 - `/configuración` renderiza de forma asíncrona un listado con el estado de cada herramienta
   (`missingFor()`, que reutiliza `missingBinaries()` salvo para `resolvalid`) y un botón
-  **Instalar** y/o un bloque **Ver comandos**. Las dos secciones (**Módulos** y **Contraseña**) son
+  **Instalar** y/o un bloque **Ver comandos**. Las tres secciones (**Dependencias del sistema**,
+  **Módulos** y **Contraseña**) son
   `<details class="module-category config-section">` (cerrados por defecto) con el mismo chevron
   que los grupos de `/scan`. Tras instalar **no se recarga la página**: `POST /api/install/:module`
   devuelve `stillMissing`, y el script mantiene visibles el mensaje y la salida; si ya no falta nada,
