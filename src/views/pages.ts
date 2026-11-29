@@ -1800,7 +1800,7 @@ export async function configuracionPage(): Promise<string> {
   return layout(
     "configuracion",
     `<h1 class="page-title">Configuración</h1>
-<details class="module-category config-section" open>
+<details class="module-category config-section">
   <summary>Módulos</summary>
   <section class="panel">
     <div class="install-list">
@@ -1808,7 +1808,7 @@ export async function configuracionPage(): Promise<string> {
     </div>
   </section>
 </details>
-<details class="module-category config-section" open>
+<details class="module-category config-section">
   <summary>Contraseña</summary>
   <section class="panel">
     <form id="password-form" class="settings-form">

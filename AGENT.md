@@ -305,8 +305,8 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `/configuración` renderiza de forma asíncrona un listado con el estado de cada herramienta
   (`missingFor()`, que reutiliza `missingBinaries()` salvo para `resolvalid`) y un botón
   **Instalar** o un bloque **Ver comandos**. Las dos secciones (**Módulos** y **Contraseña**) son
-  `<details class="module-category config-section" open>` con el mismo chevron que los grupos de
-  `/scan`. Tras instalar se recarga la página para recalcular estados compartidos (por ejemplo,
+  `<details class="module-category config-section">` (cerrados por defecto) con el mismo chevron
+  que los grupos de `/scan`. Tras instalar se recarga la página para recalcular estados compartidos (por ejemplo,
   `massdns`).
 - Los scripts `install/fedora.sh` e `install/ubuntu.sh` se conservan como referencia manual, pero
   ni la app ni Docker los ejecutan. `.gitignore` ignora un eventual
