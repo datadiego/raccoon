@@ -234,8 +234,14 @@ const deleteAllRunRows = db.prepare("DELETE FROM scan_runs");
 
 function groupedResults(scanId: number): GroupedResults {
   const rows = selectResults.all(scanId) as ResultRow[];
-  const grouped: GroupedResults = { domain: [], subdomain: [], url: [] };
-  for (const row of rows) grouped[row.type].push(row.value);
+  const grouped: GroupedResults = { domain: [], subdomain: [], url: [], reversewhois: [] };
+  for (const row of rows) {
+    // Los informes anteriores guardaron este enlace como URL; va en su propia sección.
+    const type = row.type === "url" && row.value.startsWith("https://viewdns.info/reversewhois/?q=")
+      ? "reversewhois"
+      : row.type;
+    grouped[type].push(row.value);
+  }
   return grouped;
 }
 
@@ -292,7 +298,9 @@ export function saveScan(
   const storeResults = db.transaction(() => {
     for (const value of results) {
       const trimmed = value.trim();
-      const type = classifyResult(trimmed, target);
+      const type = moduleType === "reversewhois"
+        ? "reversewhois"
+        : classifyResult(trimmed, target);
       const finding = type === "url" ? trimmed : trimmed.toLowerCase();
       insertScanResult.run(id, type, finding);
     }
@@ -324,7 +332,7 @@ export function getScanGroups(): ScanGroup[] {
       current_module: data.current_module,
       error: data.error,
       modules: [...data.modules],
-      results: { domain: [], subdomain: [], url: [] },
+      results: { domain: [], subdomain: [], url: [], reversewhois: [] },
     });
     fromRun.add(data.id);
   }
@@ -342,7 +350,7 @@ export function getScanGroups(): ScanGroup[] {
         current_module: "",
         error: "",
         modules: [],
-        results: { domain: [], subdomain: [], url: [] },
+        results: { domain: [], subdomain: [], url: [], reversewhois: [] },
       };
       groups.set(id, group);
     }
@@ -365,11 +373,12 @@ export function getScanGroups(): ScanGroup[] {
         domain: new Set<string>(),
         subdomain: new Set<string>(),
         url: new Set<string>(),
+        reversewhois: new Set<string>(),
       };
       seen.set(id, types);
     }
     const results = groupedResults(row.id);
-    for (const type of ["domain", "subdomain", "url"] as ResultType[]) {
+    for (const type of ["domain", "subdomain", "url", "reversewhois"] as ResultType[]) {
       for (const value of results[type]) {
         if (types[type].has(value)) continue;
         types[type].add(value);

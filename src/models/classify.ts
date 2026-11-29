@@ -1,4 +1,4 @@
-export type ResultType = "domain" | "subdomain" | "url";
+export type ResultType = "domain" | "subdomain" | "url" | "reversewhois";
 
 function isHttpUrl(value: string): boolean {
   if (!/^https?:\/\//i.test(value)) return false;

@@ -80,8 +80,8 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `DELETE /api/resolvers`: vacía la lista.
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["shuffledns"] }`: crea el informe
   y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`,
-  `alterx`, `crtsh`, `ctfr`,
-  `analyticsrelationships`, `cero`, `dig`, `whois`, `katana`, `gau` y `reconftw`); responde enseguida con
+  `Reverse WHOIS`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`, `dig`, `whois`,
+  `katana`, `gau` y `reconftw`); responde enseguida con
   `{ "groupId", "target", "modules" }`.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
   resultados parciales.
@@ -104,8 +104,8 @@ Al pasar el ratón (o al enfocar con el teclado) cada módulo muestra una descri
 hace, basada en los repositorios originales de las herramientas, y una indicación de su
 velocidad con un color distinto para cada categoría: **rápido** (verde), **normal** (rosa),
 **lento** (amarillo), **extremadamente lento** (rojo) y **varía dependiendo del sitio** (azul).
-La clasificación actual es: `cero`, `analyticsrelationships`, `subfinder`, `assetfinder` y `dig`
-rápidos; `shuffledns`, `ctfr` y `whois` normales (fuerza bruta sobre la wordlist editable, consulta
+La clasificación actual es: `cero`, `analyticsrelationships`, `subfinder`, `assetfinder`,
+`Reverse WHOIS` y `dig` rápidos; `shuffledns`, `ctfr` y `whois` normales (fuerza bruta sobre la wordlist editable, consulta
 a crt.sh y respuesta del servidor WHOIS respectivamente);
 `Sublist3r` lento (consulta a varios motores con esperas); `katana` extremadamente lento (crawling);
 `gau` varía según cuántas URLs históricas haya en cada proveedor;
@@ -154,6 +154,14 @@ El módulo `Sublist3r` ejecuta (sin su modo de fuerza bruta):
 
 ```sh
 sublist3r -d <target> -n
+```
+
+El módulo `Reverse WHOIS` no consulta la web: extrae el nombre principal del objetivo (sin `www`,
+subdominios ni TLD, incluyendo sufijos compuestos como `.com.es`) y genera el enlace, que aparece en
+una sección **Reverse Whois** propia con el texto **ViewDNS** (clicable, `target="_blank"`):
+
+```text
+https://viewdns.info/reversewhois/?q=<nombre principal>
 ```
 
 El módulo `analyticsrelationships` ejecuta:
@@ -261,8 +269,8 @@ La salida de cada módulo se muestra en la página, se guarda en
 target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
 (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`, `alterx`, `crtsh` y `ctfr` → subdominios,
 `analyticsrelationships`, `cero`, `dig`,
-`whois` y `katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs y `reconftw`
-→ subdominios y URLs) y se guarda en
+`whois` y `katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs,
+`Reverse WHOIS` → `reversewhois` y `reconftw` → subdominios y URLs) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
 `domain`, `subdomain` o `url` (las URLs conservan mayúsculas, query y fragmentos). En
 `/resultados` aparece una entrada por lanzamiento (target y hora) con el informe total de todos

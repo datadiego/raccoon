@@ -94,7 +94,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   en `module_type` y fecha).
 - `src/models/scan.ts` define `scanModules` con el tipo de resultado de cada módulo:
   `shuffledns` → `subdomain`, `subfinder` → `subdomain`, `assetfinder` → `subdomain`,
-  `Sublist3r` → `subdomain`, `alterx` → `subdomain`, `crtsh` → `subdomain`,
+  `Sublist3r` → `subdomain`, `reversewhois` → `reversewhois`, `alterx` → `subdomain`,
+  `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
   `dig` → `domain`, `whois` → `domain`, `katana` → `domain` (y además URLs del crawl),
   `gau` → `url` y `reconftw` → `subdomain` (y además URLs; `saveScan` clasifica cada hallazgo).
@@ -128,6 +129,17 @@ Los servidores dns validos deben almacenarse en sqlite.
   activar subbrute), limpia ANSI y mensajes con `hostnamesFromOutput()`, descarta el objetivo
   exacto, deduplica y guarda `data/sublist3r-output.txt`. Ambos declaran
   `resultType: "subdomain"`; tooltips `rápido` y `lento` respectivamente.
+- `reversewhois` es un módulo sin binarios ni red: `reverseWhoisQuery()` quita `www`, subdominios y
+  TLD (con sufijos compuestos habituales como `com.es` o `co.uk`) para obtener el nombre principal,
+  construye `https://viewdns.info/reversewhois/?q=<nombre>` con `encodeURIComponent`, lo guarda en
+  `data/reversewhois-output.txt` y devuelve la URL como único hallazgo. Declara
+  `resultType: "reversewhois"`, checkbox en Dominios, icono `whois` y tooltip `rápido`. `saveScan()`
+  guarda ese tipo directamente (no lo clasifica como URL) y `groupedResults()` reubica los enlaces
+  antiguos de ViewDNS guardados como `url`. En los informes aparece en una sección **Reverse Whois**
+  propia: `buildResultsOutput()` (definida en el script compartido de `layout()`) crea
+  `<a target="_blank" rel="noopener noreferrer">` con el texto `ViewDNS`, validando antes el protocolo
+  con `new URL`; las demás URLs muestran su texto completo y los dominios/subdominios siguen siendo
+  texto.
 - `alterx` usa los subdominios guardados para el target (`getSubdomains` en `db.ts`) como
   semilla y encadena `alterx | dnsx` por stdin; sin shell. Si no hay semillas, avisa de que
   hay que ejecutar `shuffledns` primero.

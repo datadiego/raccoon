@@ -184,6 +184,35 @@ export async function runSublist3r(target: string): Promise<string[]> {
   return results;
 }
 
+const multiLabelSuffixes = new Set([
+  "co.uk", "org.uk", "ac.uk", "gov.uk",
+  "com.au", "net.au", "org.au",
+  "co.jp", "com.br", "com.mx", "com.ar", "com.es", "com.cn", "com.tr",
+]);
+
+/** Extrae el nombre principal del objetivo, sin `www`, subdominios ni TLD. */
+function reverseWhoisQuery(target: string): string {
+  const labels = target.toLowerCase().replace(/\.$/, "").split(".").filter(Boolean);
+  while (labels.length > 1 && labels[0] === "www") labels.shift();
+
+  const suffix = labels.slice(-2).join(".");
+  const core = labels.length > 2 && multiLabelSuffixes.has(suffix)
+    ? labels.slice(0, -2)
+    : labels.slice(0, -1);
+  const name = core.at(-1) ?? labels[0] ?? target;
+  return /^[0-9]+$/.test(name) ? (labels[0] ?? name) : name;
+}
+
+/**
+ * Genera solo el enlace de Reverse WHOIS de ViewDNS con el nombre principal
+ * del objetivo; la consulta se abre manualmente desde los resultados.
+ */
+export async function runReverseWhois(target: string): Promise<string[]> {
+  const url = `https://viewdns.info/reversewhois/?q=${encodeURIComponent(reverseWhoisQuery(target))}`;
+  await saveOutput("reversewhois", [url]);
+  return [url];
+}
+
 /** Busca dominios relacionados a partir del ID de Google Analytics del target. */
 export async function runAnalyticsRelationships(target: string): Promise<string[]> {
   const stdout = await execute(
@@ -535,6 +564,7 @@ export const scanModules: Record<
   subfinder: { resultType: "subdomain", run: runSubfinder },
   assetfinder: { resultType: "subdomain", run: runAssetfinder },
   sublist3r: { resultType: "subdomain", run: runSublist3r },
+  reversewhois: { resultType: "reversewhois", run: runReverseWhois },
   analyticsrelationships: { resultType: "domain", run: runAnalyticsRelationships },
   dig: { resultType: "domain", run: runDig },
   whois: { resultType: "domain", run: runWhois },

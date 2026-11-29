@@ -358,6 +358,11 @@ const styles = `
     max-width: 100%; min-width: 0; overflow-wrap: anywhere;
   }
   .result-section.urls pre { max-height: 320px; overflow: auto; }
+  .result-section pre a {
+    color: var(--accent); text-decoration: none; overflow-wrap: anywhere;
+    border-bottom: 1px solid rgba(var(--accent-rgb), .35);
+  }
+  .result-section pre a:hover { color: var(--text-strong); border-bottom-color: var(--accent); }
   .result-section.errors h3, .result-section.errors pre { color: var(--red); }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
@@ -526,6 +531,33 @@ function layout(active: string, content: string): string {
         <span></span><span></span><span></span>
       </button>
     </header>
+    <script>
+      function buildResultsOutput(values, type) {
+        const output = document.createElement("pre");
+        if (type !== "url" && type !== "reversewhois") {
+          output.textContent = values.join("\\n");
+          return output;
+        }
+        values.forEach((value, index) => {
+          if (index) output.append(document.createTextNode("\\n"));
+          let parsed;
+          try {
+            parsed = new URL(value);
+            if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error();
+          } catch {
+            output.append(document.createTextNode(value));
+            return;
+          }
+          const link = document.createElement("a");
+          link.href = parsed.href;
+          link.textContent = type === "reversewhois" ? "ViewDNS" : value;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          output.append(link);
+        });
+        return output;
+      }
+    </script>
     <main class="content">${content}</main>
   </div>
   <script>
@@ -675,6 +707,7 @@ function scanScript(): string {
     subfinder: { label: "subfinder", subtitle: "fuentes pasivas", kind: "subdomain" },
     assetfinder: { label: "assetfinder", subtitle: "dominios relacionados", kind: "subdomain" },
     sublist3r: { label: "Sublist3r", subtitle: "OSINT + motores", kind: "subdomain" },
+    reversewhois: { label: "Reverse WHOIS", subtitle: "ViewDNS", kind: "whois" },
     alterx: { label: "alterx + dnsx", subtitle: "permutaciones", kind: "subdomain" },
     crtsh: { label: "crt.sh + httpx", subtitle: "Certificate Transparency", kind: "subdomain" },
     ctfr: { label: "ctfr", subtitle: "crt.sh HTTPS", kind: "subdomain" },
@@ -937,6 +970,9 @@ function scanScript(): string {
     if (results.domain.length) sections.push("Dominios:\\n" + results.domain.join("\\n"));
     if (results.subdomain.length) sections.push("Subdominios:\\n" + results.subdomain.join("\\n"));
     if (results.url.length) sections.push("URLs:\\n" + results.url.join("\\n"));
+    if (results.reversewhois?.length) {
+      sections.push("Reverse Whois:\\n" + results.reversewhois.map(() => "ViewDNS").join("\\n"));
+    }
     return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
   }
 
@@ -1127,6 +1163,7 @@ export async function scanPage(): Promise<string> {
         </div>
         ${await moduleCheckbox("analyticsrelationships", "analyticsrelationships", "Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID.", "rápido")}
         ${await moduleCheckbox("cero", "cero", "Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos.", "rápido")}
+        ${await moduleCheckbox("reversewhois", "Reverse WHOIS", "Genera el enlace de Reverse WHOIS de ViewDNS con el nombre principal del objetivo, sin www, subdominios ni TLD (https://viewdns.info/reversewhois/). No consulta la web: muestra el enlace como ViewDNS en su propia sección para abrir y ver otros dominios registrados con los mismos datos.", "rápido")}
       </div>
       <div class="module-group" data-module-section>
         <div class="module-group-head">
@@ -1300,7 +1337,7 @@ function resultadosScript(): string {
 
       let found = false;
       for (const [type, title] of [
-        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"]
+        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"]
       ]) {
         const values = scan.results[type];
         if (!values.length) continue;
@@ -1309,8 +1346,7 @@ function resultadosScript(): string {
         section.className = "result-section" + (type === "url" ? " urls" : "");
         const heading = document.createElement("h3");
         heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
-        const output = document.createElement("pre");
-        output.textContent = values.join("\\n");
+        const output = buildResultsOutput(values, type);
         section.append(heading, output);
         body.append(section);
       }
@@ -1466,6 +1502,9 @@ function resultadoScript(): string {
     if (results.domain.length) sections.push("Dominios:\\n" + results.domain.join("\\n"));
     if (results.subdomain.length) sections.push("Subdominios:\\n" + results.subdomain.join("\\n"));
     if (results.url.length) sections.push("URLs:\\n" + results.url.join("\\n"));
+    if (results.reversewhois?.length) {
+      sections.push("Reverse Whois:\\n" + results.reversewhois.map(() => "ViewDNS").join("\\n"));
+    }
     return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
   }
 
@@ -1499,7 +1538,7 @@ function resultadoScript(): string {
     informePanel.append(duration, total);
 
     for (const [type, title] of [
-      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"]
+      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"]
     ]) {
       const values = report.results[type];
       if (!values.length) continue;
@@ -1507,8 +1546,7 @@ function resultadoScript(): string {
       section.className = "result-section" + (type === "url" ? " urls" : "");
       const heading = document.createElement("h3");
       heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
-      const output = document.createElement("pre");
-      output.textContent = values.join("\\n");
+      const output = buildResultsOutput(values, type);
       section.append(heading, output);
       informePanel.append(section);
     }
@@ -1523,7 +1561,7 @@ function resultadoScript(): string {
       informePanel.append(section);
     }
     if (!report.error && !report.results.domain.length && !report.results.subdomain.length
-      && !report.results.url.length) {
+      && !report.results.url.length && !report.results.reversewhois.length) {
       const output = document.createElement("pre");
       output.textContent = "Sin resultados.";
       informePanel.append(output);
