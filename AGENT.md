@@ -296,9 +296,11 @@ Los servidores dns validos deben almacenarse en sqlite.
   Screenshots, que se ejecuta al final de todo. Todos arrancan abiertos y el chevron se dibuja con
   `::before` ocultando el marker nativo. Los checkboxes nacen marcados solo si
   sus binarios están disponibles: `missingBinaries()` es `async`, usa `Bun.which` sobre
-  `moduleBinaries` y **espera** `Bun.file().exists()` para las rutas que empiezan por `~/` (como
-  `~/reconftw/reconftw.sh`); en esta versión de Bun `exists()` devuelve una Promise, así que una
-  comprobación síncrona hacía que ReconFTW pareciera instalado. `scanPage()` también es `async`
+  `moduleBinaries` y, si falla, comprueba con `test -x` en `GOBIN`, `GOPATH/bin`, `~/go/bin` y
+  `~/.local/bin`; así funciona aunque el servidor arranque sin esos directorios en el `PATH`. Para
+  las rutas que empiezan por `~/` (como `~/reconftw/reconftw.sh`) **espera** `Bun.file().exists()`;
+  en esta versión de Bun `exists()` devuelve una Promise, así que una comprobación síncrona hacía que
+  ReconFTW pareciera instalado. `scanPage()` también es `async`
   y `controllers/pages.ts` la espera; `moduleCheckbox()` usa `await missingBinaries(...)` y genera
   el label con `disabled` y clase `unavailable` cuando falta algo, añadiendo el binario o ruta
   faltante al tooltip. `availableModules()` excluye los deshabilitados
@@ -356,8 +358,10 @@ Los servidores dns validos deben almacenarse en sqlite.
   desde la app, pero compilar `massdns` necesita `gcc`/`make`; si faltan, el error de
   **Compilar massdns** lo indica. Los mensajes de error priorizan `stderr` sobre `stdout` y descartan
   los `make: Entering/Leaving directory`, que ocultaban el error real del compilador. Los módulos Go
-  necesitan Go en el `PATH` (1.26+ por `subfinder`); la receta añade `/usr/local/go/bin` y `~/go/bin`
-  al `PATH` de los procesos.
+  necesitan Go en el `PATH` (1.26+ por `subfinder`); `goBin` respeta `GOBIN` o `GOPATH/bin` y solo
+  usa `~/go/bin` como fallback. La receta añade `/usr/local/go/bin` y ese directorio al `PATH` de la
+  instalación, y `execute()` antepone `GOBIN`, `GOPATH/bin`, `~/go/bin` y `~/.local/bin` al `PATH` de
+  cada módulo en tiempo de ejecución.
 - `dependencyGroups()` devuelve los prerrequisitos para Ubuntu/Debian (`build-essential`,
   `python3-venv`), Arch (`base-devel`, `python`, `python-pip`) y Fedora/RHEL (`gcc make`, `python3`),
   más `git` y `curl`; Go no se incluye porque 1.26+ se instala desde https://go.dev/doc/install.

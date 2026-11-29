@@ -1,9 +1,32 @@
 import type { ResultType } from "./classify";
 import { getHostsByGroup, getResolvers, getSubdomains } from "./db";
 
+const home = Bun.env.HOME ?? "";
 const wordlistPath = `${import.meta.dir}/../../wordlist.txt`;
-const reconFtwDir = `${Bun.env.HOME ?? ""}/reconftw`;
+const reconFtwDir = `${home}/reconftw`;
 const screenshotsDir = `${import.meta.dir}/../../data/screenshots`;
+
+/** Directorios donde nuestras recetas instalan herramientas, además del PATH del sistema. */
+function toolBinDirs(): string[] {
+  return [
+    Bun.env.GOBIN,
+    Bun.env.GOPATH ? `${Bun.env.GOPATH}/bin` : "",
+    `${home}/go/bin`,
+    `${home}/.local/bin`,
+  ].filter((dir): dir is string => Boolean(dir));
+}
+
+function toolPath(): string {
+  return [...toolBinDirs(), Bun.env.PATH ?? ""].filter(Boolean).join(":");
+}
+
+function isExecutable(path: string): boolean {
+  return Bun.spawnSync({
+    cmd: ["test", "-x", path],
+    stdout: "ignore",
+    stderr: "ignore",
+  }).exitCode === 0;
+}
 
 /** Ruta del script de ReconFTW; se comprueba como archivo, no como binario del PATH. */
 export function reconFtwScriptPath(): string {
@@ -46,7 +69,11 @@ async function execute(
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      ...(env ? { env: { ...Bun.env, ...env } } : {}),
+      env: {
+        ...Bun.env,
+        PATH: toolPath(),
+        ...(env ?? {}),
+      },
       ...(cwd ? { cwd } : {}),
     });
   } catch {
@@ -715,9 +742,11 @@ export const moduleBinaries: Record<string, string[]> = {
 async function binaryAvailable(binary: string): Promise<boolean> {
   if (binary.startsWith("~/")) {
     // Bun.file().exists() devuelve una Promise en esta versión de Bun.
-    return await Bun.file(`${Bun.env.HOME ?? ""}/${binary.slice(2)}`).exists();
+    return await Bun.file(`${home}/${binary.slice(2)}`).exists();
   }
-  return Bun.which(binary) !== null;
+  if (Bun.which(binary) !== null) return true;
+  // La app puede arrancar con un PATH que no incluye ~/go/bin (o GOBIN/GOPATH).
+  return toolBinDirs().some((dir) => isExecutable(`${dir}/${binary}`));
 }
 
 /** Devuelve los binarios o rutas del módulo que faltan. */

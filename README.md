@@ -6,7 +6,8 @@ tanto como informe agregado como por la salida de cada herramienta.
 
 ## Uso
 
-Necesitas Go 1.26 o superior en el `PATH` (lo requiere `subfinder`). Entra en la app y usa la pestaña **Configuración**:
+Necesitas Go 1.26 o superior en el `PATH` (lo requiere `subfinder`). No hace falta añadir `~/go/bin`
+al `PATH`: la app busca también en `GOBIN`, `GOPATH/bin` y `~/.local/bin`. Entra en la app y usa la pestaña **Configuración**:
 la sección plegable **Dependencias del sistema** (cerrada por defecto, encima de **Módulos**) reúne los
 requisitos (Go, `gcc`/`make`, `git`, Python 3 con `venv`/`pip` y `curl`) con comandos para Ubuntu/Debian,
 Arch y Fedora/RHEL, una distro por fila; cada bloque lleva un icono de copiar a la derecha, dentro

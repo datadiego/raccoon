@@ -13,7 +13,8 @@ type InstallStep = {
 };
 
 const home = Bun.env.HOME ?? "";
-const goBin = `${home}/go/bin`;
+/** Go instala en GOBIN, o en GOPATH/bin; si no hay nada de eso, en ~/go/bin. */
+const goBin = Bun.env.GOBIN ?? (Bun.env.GOPATH ? `${Bun.env.GOPATH}/bin` : `${home}/go/bin`);
 const toolsDir = `${home}/recon-tools`;
 const massdnsDir = `${toolsDir}/massdns`;
 const ctfrDir = `${toolsDir}/ctfr`;
