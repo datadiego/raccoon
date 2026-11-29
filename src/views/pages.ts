@@ -363,6 +363,23 @@ const styles = `
     border-bottom: 1px solid rgba(var(--accent-rgb), .35);
   }
   .result-section pre a:hover { color: var(--text-strong); border-bottom-color: var(--accent); }
+  .screenshot-list {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+  }
+  .screenshot-list a {
+    display: block; min-width: 0; color: var(--muted); text-decoration: none;
+  }
+  .screenshot-thumb {
+    display: block; width: 100%; height: 180px;
+    object-fit: cover; object-position: top center;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  }
+  .screenshot-caption {
+    display: block; margin-top: 6px; font-size: 11px; line-height: 1.4;
+    overflow-wrap: anywhere; color: var(--muted);
+  }
+  .screenshot-list a:hover .screenshot-thumb { border-color: var(--accent); }
+  .screenshot-list a:hover .screenshot-caption { color: var(--text-soft); }
   .result-section.errors h3, .result-section.errors pre { color: var(--red); }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
@@ -497,6 +514,7 @@ const styles = `
     }
     .tabs .logout-mobile { display: block; }
     .content { padding: 42px 16px 48px; }
+    .screenshot-thumb { height: 130px; }
   }
 `;
 
@@ -532,9 +550,46 @@ function layout(active: string, content: string): string {
       </button>
     </header>
     <script>
+      const thumbCacheKey = Date.now();
+      function screenshotId(name) {
+        return btoa(name).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+      }
       function buildResultsOutput(values, type) {
+        if (type === "screenshot") {
+          const list = document.createElement("div");
+          list.className = "screenshot-list";
+          values.forEach((value) => {
+            const parts = value.split("\\t");
+            const path = parts[0].trim();
+            const source = parts.slice(1).join("\\t").trim();
+            const name = path.startsWith("/screenshots/")
+              ? path.slice("/screenshots/".length) : "";
+            if (!name || !/^[A-Za-z0-9._-]+$/.test(name) || name.includes("..")) return;
+            const assetPath = "/s/" + screenshotId(name);
+            const link = document.createElement("a");
+            link.href = assetPath;
+            const image = document.createElement("img");
+            image.src = assetPath + "?v=" + thumbCacheKey;
+            image.className = "screenshot-thumb";
+            image.decoding = "async";
+            image.alt = source ? "Captura de " + source : "Captura";
+            if (source) {
+              link.title = source;
+              image.title = source;
+            }
+            link.append(image);
+            if (source) {
+              const caption = document.createElement("span");
+              caption.className = "screenshot-caption";
+              caption.textContent = source;
+              link.append(caption);
+            }
+            list.append(link);
+          });
+          return list;
+        }
         const output = document.createElement("pre");
-        if (type !== "url" && type !== "reversewhois") {
+        if (type !== "url" && type !== "reversewhois" && type !== "ripe") {
           output.textContent = values.join("\\n");
           return output;
         }
@@ -550,7 +605,8 @@ function layout(active: string, content: string): string {
           }
           const link = document.createElement("a");
           link.href = parsed.href;
-          link.textContent = type === "reversewhois" ? "ViewDNS" : value;
+          link.textContent = type === "reversewhois" ? "ViewDNS"
+            : type === "ripe" ? "ripe.net" : value;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
           output.append(link);
@@ -708,6 +764,7 @@ function scanScript(): string {
     assetfinder: { label: "assetfinder", subtitle: "dominios relacionados", kind: "subdomain" },
     sublist3r: { label: "Sublist3r", subtitle: "OSINT + motores", kind: "subdomain" },
     reversewhois: { label: "Reverse WHOIS", subtitle: "ViewDNS", kind: "whois" },
+    ripe: { label: "RIPE", subtitle: "ripe.net", kind: "whois" },
     alterx: { label: "alterx + dnsx", subtitle: "permutaciones", kind: "subdomain" },
     crtsh: { label: "crt.sh + httpx", subtitle: "Certificate Transparency", kind: "subdomain" },
     ctfr: { label: "ctfr", subtitle: "crt.sh HTTPS", kind: "subdomain" },
@@ -718,6 +775,7 @@ function scanScript(): string {
     katana: { label: "katana", subtitle: "crawl + URLs", kind: "crawler" },
     gau: { label: "gau", subtitle: "URLs históricas", kind: "crawler" },
     reconftw: { label: "ReconFTW", subtitle: "framework completo", kind: "suite" },
+    gowitness: { label: "gowitness", subtitle: "capturas full-page", kind: "crawler" },
   };
 
   const flowIconShapes = {
@@ -786,12 +844,16 @@ function scanScript(): string {
     const selected = availableModules(document).filter((checkbox) => checkbox.checked)
       .map((checkbox) => checkbox.value);
     const vertical = new Set(["dig", "whois"]);
-    const horizontal = selected.filter((module) => !vertical.has(module));
-    // Horizontal primero (alterx+dnsx al final, con todos los subdominios) y vertical después.
+    const last = new Set(["gowitness"]);
+    const horizontal = selected.filter(
+      (module) => !vertical.has(module) && !last.has(module)
+    );
+    // Horizontal, alterx, vertical y, al final, gowitness con todos los hallazgos.
     return [
       ...horizontal.filter((module) => module !== "alterx"),
       ...horizontal.filter((module) => module === "alterx"),
       ...selected.filter((module) => vertical.has(module)),
+      ...selected.filter((module) => last.has(module)),
     ];
   }
 
@@ -972,6 +1034,12 @@ function scanScript(): string {
     if (results.url.length) sections.push("URLs:\\n" + results.url.join("\\n"));
     if (results.reversewhois?.length) {
       sections.push("Reverse Whois:\\n" + results.reversewhois.map(() => "ViewDNS").join("\\n"));
+    }
+    if (results.ripe?.length) {
+      sections.push("RIPE:\\n" + results.ripe.map(() => "ripe.net").join("\\n"));
+    }
+    if (results.screenshot?.length) {
+      sections.push("Capturas:\\n" + results.screenshot.map(() => "Ver captura").join("\\n"));
     }
     return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
   }
@@ -1164,6 +1232,7 @@ export async function scanPage(): Promise<string> {
         ${await moduleCheckbox("analyticsrelationships", "analyticsrelationships", "Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID.", "rápido")}
         ${await moduleCheckbox("cero", "cero", "Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos.", "rápido")}
         ${await moduleCheckbox("reversewhois", "Reverse WHOIS", "Genera el enlace de Reverse WHOIS de ViewDNS con el nombre principal del objetivo, sin www, subdominios ni TLD (https://viewdns.info/reversewhois/). No consulta la web: muestra el enlace como ViewDNS en su propia sección para abrir y ver otros dominios registrados con los mismos datos.", "rápido")}
+        ${await moduleCheckbox("ripe", "RIPE", "Genera la consulta de la base de datos de RIPE (https://apps.db.ripe.net) con el nombre principal del objetivo, sin www, subdominios ni TLD. No consulta la web: muestra el enlace como ripe.net en su propia sección para abrir y revisar los objetos registrados.", "rápido")}
       </div>
       <div class="module-group" data-module-section>
         <div class="module-group-head">
@@ -1192,6 +1261,18 @@ export async function scanPage(): Promise<string> {
         </div>
         ${await moduleCheckbox("dig", "dig", "Consulta con dig los registros CNAME, MX, NS y SOA del objetivo y recoge los nombres de host que aparecen en ellos.", "rápido")}
         ${await moduleCheckbox("whois", "whois", "Consulta el registro WHOIS del objetivo y extrae los servidores de nombres y el WHOIS de referencia; útil para encontrar otros dominios relacionados.", "normal")}
+      </div>
+    </div>
+  </details>
+  <details class="module-category" open>
+    <summary>Extras <span class="module-category-note">después de todo el reconocimiento</span></summary>
+    <div class="module-grid">
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
+          <h3>Screenshots</h3>
+          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+        </div>
+        ${await moduleCheckbox("gowitness", "gowitness", "Se ejecuta al final del lanzamiento, cuando ya están todos los hallazgos: intenta una captura completa (full-page) con Chrome headless de cada dominio y subdominio encontrado. Guarda las imágenes en data/screenshots y deja una miniatura por captura en el informe, con la URL de origen en el título. Repositorio: https://github.com/sensepost/gowitness", "extremadamente lento")}
       </div>
     </div>
   </details>
@@ -1337,7 +1418,7 @@ function resultadosScript(): string {
 
       let found = false;
       for (const [type, title] of [
-        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"]
+        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"]
       ]) {
         const values = scan.results[type];
         if (!values.length) continue;
@@ -1505,6 +1586,12 @@ function resultadoScript(): string {
     if (results.reversewhois?.length) {
       sections.push("Reverse Whois:\\n" + results.reversewhois.map(() => "ViewDNS").join("\\n"));
     }
+    if (results.ripe?.length) {
+      sections.push("RIPE:\\n" + results.ripe.map(() => "ripe.net").join("\\n"));
+    }
+    if (results.screenshot?.length) {
+      sections.push("Capturas:\\n" + results.screenshot.map(() => "Ver captura").join("\\n"));
+    }
     return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
   }
 
@@ -1538,7 +1625,7 @@ function resultadoScript(): string {
     informePanel.append(duration, total);
 
     for (const [type, title] of [
-      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"]
+      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"]
     ]) {
       const values = report.results[type];
       if (!values.length) continue;
@@ -1561,7 +1648,8 @@ function resultadoScript(): string {
       informePanel.append(section);
     }
     if (!report.error && !report.results.domain.length && !report.results.subdomain.length
-      && !report.results.url.length && !report.results.reversewhois.length) {
+      && !report.results.url.length && !report.results.reversewhois.length
+      && !report.results.ripe.length && !report.results.screenshot.length) {
       const output = document.createElement("pre");
       output.textContent = "Sin resultados.";
       informePanel.append(output);

@@ -1,3 +1,5 @@
+import type { Context } from "hono";
+
 /** Sirve los logos de la app. */
 export function logo() {
   return new Response(Bun.file(`${import.meta.dir}/../../logo.png`), {
@@ -15,4 +17,48 @@ export function logoMinimal() {
       "Cache-Control": "no-cache",
     },
   });
+}
+
+async function serveScreenshot(name: string) {
+  if (!/^[A-Za-z0-9._-]+$/.test(name) || name.includes("..")) {
+    return new Response("No encontrado", { status: 404 });
+  }
+
+  const file = Bun.file(`${import.meta.dir}/../../data/screenshots/${name}`);
+  if (!(await file.exists())) {
+    return new Response("No encontrado", { status: 404 });
+  }
+
+  const contentType = name.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+  return new Response(file, {
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": "no-cache",
+    },
+  });
+}
+
+/** Sirve las capturas generadas por gowitness, protegidas por la sesión de la app. */
+export function screenshot(c: Context) {
+  return serveScreenshot((c.req.param("name") ?? "").trim());
+}
+
+/**
+ * Ruta neutra para las miniaturas: el nombre va en base64url, así que los filtros
+ * de publicidad no ven palabras como «publicidad» o «marketing» en la petición.
+ */
+export function screenshotById(c: Context) {
+  const id = (c.req.param("id") ?? "").trim();
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) {
+    return new Response("No encontrado", { status: 404 });
+  }
+
+  let name: string;
+  try {
+    const base64 = id.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - id.length % 4) % 4);
+    name = atob(base64);
+  } catch {
+    return new Response("No encontrado", { status: 404 });
+  }
+  return serveScreenshot(name);
 }

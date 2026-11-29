@@ -37,7 +37,7 @@ export function startScan(id: string, target: string, modules: string[]): void {
 
         // Un módulo que falla se anota y se guarda, pero no impide continuar la cola.
         try {
-          const findings = await definition.run(target);
+          const findings = await definition.run(target, id);
           if (cancelled.has(id)) return;
           saveScan(
             target,

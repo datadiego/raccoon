@@ -1,8 +1,9 @@
 import type { ResultType } from "./classify";
-import { getResolvers, getSubdomains } from "./db";
+import { getHostsByGroup, getResolvers, getSubdomains } from "./db";
 
 const wordlistPath = `${import.meta.dir}/../../wordlist.txt`;
 const reconFtwDir = `${Bun.env.HOME ?? ""}/reconftw`;
+const screenshotsDir = `${import.meta.dir}/../../data/screenshots`;
 
 /** Ruta del script de ReconFTW; se comprueba como archivo, no como binario del PATH. */
 export function reconFtwScriptPath(): string {
@@ -191,7 +192,7 @@ const multiLabelSuffixes = new Set([
 ]);
 
 /** Extrae el nombre principal del objetivo, sin `www`, subdominios ni TLD. */
-function reverseWhoisQuery(target: string): string {
+function queryName(target: string): string {
   const labels = target.toLowerCase().replace(/\.$/, "").split(".").filter(Boolean);
   while (labels.length > 1 && labels[0] === "www") labels.shift();
 
@@ -208,9 +209,101 @@ function reverseWhoisQuery(target: string): string {
  * del objetivo; la consulta se abre manualmente desde los resultados.
  */
 export async function runReverseWhois(target: string): Promise<string[]> {
-  const url = `https://viewdns.info/reversewhois/?q=${encodeURIComponent(reverseWhoisQuery(target))}`;
+  const url = `https://viewdns.info/reversewhois/?q=${encodeURIComponent(queryName(target))}`;
   await saveOutput("reversewhois", [url]);
   return [url];
+}
+
+/**
+ * Genera solo la consulta de RIPE con el nombre principal del objetivo;
+ * los resultados se abren manualmente desde el informe.
+ */
+export async function runRipe(target: string): Promise<string[]> {
+  const url = "https://apps.db.ripe.net/db-web-ui/query?bflag=false&dflag=false"
+    + `&rflag=true&searchtext=${encodeURIComponent(queryName(target))}&source=RIPE`;
+  await saveOutput("ripe", [url]);
+  return [url];
+}
+
+/**
+ * Captura pantallazo completo de todos los hosts hallados en el lanzamiento.
+ * Equivale a: gowitness scan file -f hosts.txt --screenshot-fullpage
+ */
+export async function runGowitness(target: string, groupId?: string): Promise<string[]> {
+  const hosts = [...new Set([
+    target,
+    ...(groupId ? getHostsByGroup(groupId) : []),
+  ])]
+    .map((host) => host.trim().toLowerCase().replace(/^\*\./, ""))
+    .filter((host) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host) && !host.includes(".."));
+
+  if (hosts.length === 0) return [];
+
+  Bun.spawnSync({
+    cmd: ["mkdir", "-p", screenshotsDir],
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+
+  const targetsPath = `${Bun.env.TMPDIR ?? "/tmp"}/raccoon-gowitness-${crypto.randomUUID()}.txt`;
+  const jsonlPath = `${Bun.env.TMPDIR ?? "/tmp"}/raccoon-gowitness-${crypto.randomUUID()}.jsonl`;
+
+  try {
+    await Bun.write(targetsPath, hosts.map((host) => `https://${host}`).join("\n") + "\n");
+
+    await execute(
+      [
+        "gowitness", "scan", "file", "-f", targetsPath,
+        "--no-http", "--port", "0",
+        "--screenshot-fullpage",
+        "--screenshot-format", "png",
+        "--screenshot-path", screenshotsDir,
+        "--write-jsonl", "--write-jsonl-file", jsonlPath,
+        "--threads", "6", "--timeout", "20", "--delay", "1",
+        "--log-scan-errors",
+      ],
+      "gowitness"
+    );
+
+    // Guardamos la URL de origen junto a la ruta (separadas por tabulador) para
+    // que el informe pueda mostrarla como título de cada miniatura.
+    const entries = new Map<string, string>();
+    for (const line of await readLines(jsonlPath)) {
+      try {
+        const row = JSON.parse(line) as {
+          file_name?: string; final_url?: string; url?: string; failed?: boolean;
+        };
+        const name = row.file_name ?? "";
+        if (row.failed || !/^[A-Za-z0-9._-]+$/.test(name) || name.includes("..")) continue;
+        const path = `/screenshots/${name}`;
+        if (entries.has(path)) continue;
+
+        let source = "";
+        try {
+          const parsed = new URL(row.final_url || row.url || "");
+          if (parsed.protocol === "http:" || parsed.protocol === "https:") source = parsed.href;
+        } catch {
+          // Sin URL válida: la miniatura se muestra sin título.
+        }
+        entries.set(path, source);
+      } catch {
+        // Una línea inválida de JSONL no descarta el resto de capturas.
+      }
+    }
+
+    const paths = [...entries.keys()];
+    await saveOutput("gowitness", paths);
+    return paths.map((path) => {
+      const source = entries.get(path);
+      return source ? `${path}\t${source}` : path;
+    });
+  } finally {
+    Bun.spawnSync({
+      cmd: ["rm", "-f", targetsPath, jsonlPath],
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+  }
 }
 
 /** Busca dominios relacionados a partir del ID de Google Analytics del target. */
@@ -558,13 +651,14 @@ export async function runCtfr(target: string): Promise<string[]> {
 /** Módulos disponibles y tipo de resultado que produce cada uno. */
 export const scanModules: Record<
   string,
-  { resultType: ResultType; run: (target: string) => Promise<string[]> }
+  { resultType: ResultType; run: (target: string, groupId?: string) => Promise<string[]> }
 > = {
   shuffledns: { resultType: "subdomain", run: runShuffleDns },
   subfinder: { resultType: "subdomain", run: runSubfinder },
   assetfinder: { resultType: "subdomain", run: runAssetfinder },
   sublist3r: { resultType: "subdomain", run: runSublist3r },
   reversewhois: { resultType: "reversewhois", run: runReverseWhois },
+  ripe: { resultType: "ripe", run: runRipe },
   analyticsrelationships: { resultType: "domain", run: runAnalyticsRelationships },
   dig: { resultType: "domain", run: runDig },
   whois: { resultType: "domain", run: runWhois },
@@ -573,21 +667,28 @@ export const scanModules: Record<
   gau: { resultType: "url", run: runGau },
   // ReconFTW produce sobre todo subdominios, pero también URLs; saveScan clasifica cada hallazgo.
   reconftw: { resultType: "subdomain", run: runReconFtw },
+  gowitness: { resultType: "screenshot", run: runGowitness },
   alterx: { resultType: "subdomain", run: runAlterx },
   crtsh: { resultType: "subdomain", run: runCrtSh },
   ctfr: { resultType: "subdomain", run: runCtfr },
 };
 
-/** Módulos de reconocimiento vertical; siempre se ejecutan al final de la cola. */
+/** Módulos de reconocimiento vertical; se ejecutan después del horizontal. */
 export const verticalModules = new Set(["dig", "whois"]);
 
-/** Ordena la cola: reconocimiento horizontal primero (alterx el último) y vertical después. */
+/** Módulos que necesitan todos los hallazgos previos; van al final de la cola. */
+export const lastModules = new Set(["gowitness"]);
+
+/** Ordena la cola: horizontal, alterx, vertical y, por último, gowitness. */
 export function orderModules(modules: string[]): string[] {
-  const horizontal = modules.filter((module) => !verticalModules.has(module));
+  const horizontal = modules.filter(
+    (module) => !verticalModules.has(module) && !lastModules.has(module)
+  );
   return [
     ...horizontal.filter((module) => module !== "alterx"),
     ...horizontal.filter((module) => module === "alterx"),
     ...modules.filter((module) => verticalModules.has(module)),
+    ...modules.filter((module) => lastModules.has(module)),
   ];
 }
 
@@ -604,6 +705,7 @@ export const moduleBinaries: Record<string, string[]> = {
   katana: ["katana", "unfurl"],
   gau: ["gau"],
   reconftw: ["~/reconftw/reconftw.sh"],
+  gowitness: ["gowitness"],
   alterx: ["alterx", "dnsx"],
   crtsh: ["crt.sh", "httpx"],
   ctfr: ["ctfr"],

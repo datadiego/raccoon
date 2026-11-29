@@ -39,6 +39,7 @@ export const moduleOrder = [
   "whois",
   "katana",
   "gau",
+  "gowitness",
   "reconftw",
 ];
 
@@ -57,6 +58,7 @@ export const moduleTitles: Record<string, string> = {
   whois: "whois",
   katana: "katana",
   gau: "gau",
+  gowitness: "gowitness",
   reconftw: "ReconFTW",
 };
 
@@ -162,6 +164,9 @@ export const installSteps: Record<string, InstallStep[]> = {
     goInstall("Instalar unfurl", "github.com/tomnomnom/unfurl@latest"),
   ],
   gau: [goInstall("Instalar gau", "github.com/lc/gau/v2/cmd/gau@latest")],
+  gowitness: [
+    goInstall("Instalar gowitness", "github.com/sensepost/gowitness@latest"),
+  ],
 };
 
 /**

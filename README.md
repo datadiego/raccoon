@@ -80,8 +80,8 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `DELETE /api/resolvers`: vacía la lista.
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["shuffledns"] }`: crea el informe
   y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`,
-  `Reverse WHOIS`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`, `dig`, `whois`,
-  `katana`, `gau` y `reconftw`); responde enseguida con
+  `Reverse WHOIS`, `RIPE`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`, `dig`,
+  `whois`, `katana`, `gau`, `reconftw` y `gowitness` (siempre el último)); responde enseguida con
   `{ "groupId", "target", "modules" }`.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
   resultados parciales.
@@ -89,6 +89,7 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `GET /api/scans/:id`: devuelve un informe y los resultados de cada herramienta, en orden
   de ejecución.
 - `GET /success.mp3`: aviso sonoro que suena al terminar un escaneo.
+- `GET /screenshots/:name`: sirve una captura de `data/screenshots` (requiere sesión).
 - `DELETE /api/scans/:id`: borra un escaneo y sus hallazgos.
 - `DELETE /api/scans`: borra todos los escaneos y sus hallazgos.
 
@@ -97,19 +98,21 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 En `/scan` hay un input de dominio arriba, un botón **Scan** y los módulos con checkbox. Los
 módulos disponibles aparecen marcados por defecto; los que faltan se muestran en gris y no se
 pueden marcar (el tooltip indica qué binario o ruta falta). La comprobación cubre tanto binarios
-del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`. Los grupos se organizan en dos
-bloques colapsables, **Reconocimiento horizontal** (Subdominios, Dominios, Crawlers e Integral) y
-**Reconocimiento vertical** (DNS), ambos abiertos por defecto.
+del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`. Los grupos se organizan en tres
+bloques colapsables, abiertos por defecto: **Reconocimiento horizontal** (Subdominios, Dominios,
+Crawlers e Integral), **Reconocimiento vertical** (DNS) y **Extras** (Screenshots con gowitness, al
+final de todo).
 Al pasar el ratón (o al enfocar con el teclado) cada módulo muestra una descripción de qué
 hace, basada en los repositorios originales de las herramientas, y una indicación de su
 velocidad con un color distinto para cada categoría: **rápido** (verde), **normal** (rosa),
 **lento** (amarillo), **extremadamente lento** (rojo) y **varía dependiendo del sitio** (azul).
 La clasificación actual es: `cero`, `analyticsrelationships`, `subfinder`, `assetfinder`,
-`Reverse WHOIS` y `dig` rápidos; `shuffledns`, `ctfr` y `whois` normales (fuerza bruta sobre la wordlist editable, consulta
+`Reverse WHOIS`, `RIPE` y `dig` rápidos; `shuffledns`, `ctfr` y `whois` normales (fuerza bruta sobre la wordlist editable, consulta
 a crt.sh y respuesta del servidor WHOIS respectivamente);
 `Sublist3r` lento (consulta a varios motores con esperas); `katana` extremadamente lento (crawling);
 `gau` varía según cuántas URLs históricas haya en cada proveedor;
-`reconftw` extremadamente lento (framework completo); y
+`reconftw` extremadamente lento (framework completo); `gowitness` extremadamente lento
+(capturas full-page de todos los hosts hallados); y
 `alterx + dnsx` y `crt.sh + httpx` varían según los subdominios semilla, las pasadas iterativas
 o cuántos hosts haya que probar.
 
@@ -162,6 +165,13 @@ una sección **Reverse Whois** propia con el texto **ViewDNS** (clicable, `targe
 
 ```text
 https://viewdns.info/reversewhois/?q=<nombre principal>
+```
+
+El módulo `RIPE` sigue el mismo patrón: no consulta la web, usa el nombre principal del objetivo y
+deja la consulta en una sección **RIPE** propia con el texto **ripe.net**:
+
+```text
+https://apps.db.ripe.net/db-web-ui/query?bflag=false&dflag=false&rflag=true&searchtext=<nombre principal>&source=RIPE
 ```
 
 El módulo `analyticsrelationships` ejecuta:
@@ -229,6 +239,30 @@ El módulo ejecuta ese comando desde `~/reconftw` y lee la carpeta que ReconFTW 
 `webs/webs_all.txt` y `webs/url_extract.txt`, deduplicadas y conservadas tal cual en el caso de
 las URLs; todo se guarda en `data/reconftw-output.txt`.
 
+### gowitness
+
+- [Repositorio](https://github.com/sensepost/gowitness)
+
+Se ejecuta siempre al final, después del reconocimiento horizontal y vertical. Recoge el objetivo
+y todos los dominios/subdominios guardados para ese lanzamiento, y entra con Chrome headless a
+cada uno para intentar una captura **full-page**:
+
+```sh
+gowitness scan file -f hosts.txt --no-http --port 0 --screenshot-fullpage \
+  --screenshot-format png --screenshot-path data/screenshots \
+  --write-jsonl --write-jsonl-file resultados.jsonl
+```
+
+Las imágenes se guardan en `data/screenshots` y en el informe aparecen en una sección **Capturas**
+con una miniatura por captura en cuadrícula de dos por fila, la URL de origen como título visible
+debajo de la imagen (y también en el tooltip). Las imágenes se sirven por `/s/:id`, con el nombre
+de archivo codificado en base64url, para que los filtros de publicidad del navegador no bloqueen la
+carga por palabras como `publicidad` o `marketing` presentes en el nombre; `/screenshots/<archivo>`
+sigue disponible y ambas rutas requieren sesión. Las miniaturas tienen un alto fijo de 180 px
+(130 px en móvil) y recortan desde arriba con `object-fit: cover`, para que las capturas muy altas
+no desajusten el resto de la fila.
+Los hosts que no responden se omiten sin detener el lanzamiento.
+
 El módulo `alterx` toma como semilla los subdominios ya guardados para el objetivo y genera
 permutaciones, que `dnsx` resuelve para quedarse con las activas:
 
@@ -270,13 +304,15 @@ target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
 (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`, `alterx`, `crtsh` y `ctfr` → subdominios,
 `analyticsrelationships`, `cero`, `dig`,
 `whois` y `katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs,
-`Reverse WHOIS` → `reversewhois` y `reconftw` → subdominios y URLs) y se guarda en
+`Reverse WHOIS` → `reversewhois`, `RIPE` → `ripe`, `reconftw` → subdominios y URLs y
+`gowitness` → `screenshot`) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
-`domain`, `subdomain` o `url` (las URLs conservan mayúsculas, query y fragmentos). En
+`domain`, `subdomain`, `url`, `reversewhois`, `ripe` o `screenshot` (las URLs conservan mayúsculas,
+query y fragmentos). En
 `/resultados` aparece una entrada por lanzamiento (target y hora) con el informe total de todos
 sus módulos: `Tiempo total` (suma de lo que tardó cada módulo), recuento de
-dominios/subdominios y bloques separados con título por tipo, incluido **URLs (N)**
-cuando hay. Los informes
+dominios/subdominios y bloques separados con título por tipo, incluidos **URLs (N)**,
+**Reverse Whois**, **RIPE** y **Capturas** cuando hay. Los informes
 anteriores a esta medición muestran el tiempo como `desconocido`. Los módulos de un mismo
 lanzamiento comparten `groupId`, por
 eso se muestran agrupados y **Borrar** elimina el informe completo. El panel tiene además
@@ -291,16 +327,16 @@ la app va a `/resultados?scan=<groupId>` con ese informe abierto y resaltado.
 
 Al hacer clic en un informe terminado se abre su vista detalle en `/resultados/<id>`, con un
 selector **Informe / Raw** inspirado en el `layout-switch` de nmap-atlas. **Informe** muestra el
-tiempo total, los recuentos y los dominios, subdominios y URLs agregados; **Raw** muestra un
-bloque por herramienta en orden de ejecución (`id ASC`), con `Dominios:`, `Subdominios:` y
-`URLs:`, y un botón **Copiar** por bloque. Todos los bloques aparecen cerrados y el botón
+tiempo total, los recuentos y los dominios, subdominios, URLs y capturas agregados; **Raw** muestra
+un bloque por herramienta en orden de ejecución (`id ASC`), con `Dominios:`, `Subdominios:`,
+`URLs:` y `Capturas:`, y un botón **Copiar** por bloque. Todos los bloques aparecen cerrados y el botón
 **Abrir todos** / **Colapsar todos** permite alternarlos a la vez. El modo se guarda en la URL
 (`?view=raw`) para
 poder compartirlo; los textos se construyen con `textContent`, sin inyectar HTML.
 La wordlist por defecto es `wordlist.txt` (editable). Requiere `shuffledns`, `massdns`,
 `subfinder`, `assetfinder`, `Sublist3r`, `analyticsrelationships`, `cero`, `dig`, `whois`, `katana`,
-`gau`, `unfurl`, `alterx`, `dnsx`, `crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y ReconFTW
-clonado en `~/reconftw`. Cada uno
+`gau`, `gowitness`, `unfurl`, `alterx`, `dnsx`, `crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y
+ReconFTW clonado en `~/reconftw`. Cada uno
 se instala desde **Configuración → Módulos**; los que necesitan sudo muestran ahí sus comandos.
 
 En pantallas estrechas (≤720 px) las pestañas se ocultan y se abre un menú burger con los mismos

@@ -52,6 +52,8 @@ app.get("/resultados", pages.showResultados);
 app.get("/resultados/:id", pages.showResultado);
 app.get("/configuracion", pages.showConfiguracion);
 app.get("/success.mp3", audio.success);
+app.get("/screenshots/:name", assets.screenshot);
+app.get("/s/:id", assets.screenshotById);
 
 app.get("/api/resolvers", resolvers.list);
 app.post("/api/resolvers/validate", resolvers.validate);

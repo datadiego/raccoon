@@ -94,11 +94,12 @@ Los servidores dns validos deben almacenarse en sqlite.
   en `module_type` y fecha).
 - `src/models/scan.ts` define `scanModules` con el tipo de resultado de cada módulo:
   `shuffledns` → `subdomain`, `subfinder` → `subdomain`, `assetfinder` → `subdomain`,
-  `Sublist3r` → `subdomain`, `reversewhois` → `reversewhois`, `alterx` → `subdomain`,
-  `crtsh` → `subdomain`,
+  `Sublist3r` → `subdomain`, `reversewhois` → `reversewhois`, `ripe` → `ripe`,
+  `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
   `dig` → `domain`, `whois` → `domain`, `katana` → `domain` (y además URLs del crawl),
-  `gau` → `url` y `reconftw` → `subdomain` (y además URLs; `saveScan` clasifica cada hallazgo).
+  `gau` → `url`, `reconftw` → `subdomain` (y además URLs) y `gowitness` → `screenshot`
+  (`saveScan` clasifica cada hallazgo salvo los tipos fijos).
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
@@ -121,6 +122,29 @@ Los servidores dns validos deben almacenarse en sqlite.
   `webs/webs_all.txt` y `webs/url_extract.txt`: normaliza y deduplica subdominios, valida URLs
   `http(s)` con `new URL` y las conserva tal cual (query y fragmentos incluidos). Todo se guarda
   en `data/reconftw-output.txt`. El tooltip y el README incluyen el aviso exacto del modo activo.
+- `gowitness` se ejecuta siempre el último (`lastModules` en backend y `executionOrder()` en el
+  frontend), en el bloque **Extras → Screenshots**, separado del reconocimiento horizontal y
+  vertical. `runGowitness(target, groupId)` recibe el `groupId` desde `runner.ts` y construye los
+  hosts con `getHostsByGroup()` (tipos `domain` y `subdomain` del lanzamiento) más el objetivo,
+  normalizando wildcards y deduplicando. Escribe `https://<host>` en un archivo temporal y lanza
+  `gowitness scan file -f <archivo> --no-http --port 0 --screenshot-fullpage --screenshot-format png
+  --screenshot-path data/screenshots --write-jsonl --write-jsonl-file <jsonl> --threads 6
+  --timeout 20 --delay 1 --log-scan-errors` sin shell. `--port 0` evita los puertos 80/443
+  predeterminados de gowitness. Parsea el JSONL, descarta `failed` y nombres de archivo inseguros,
+  y devuelve `/screenshots/<archivo>\t<url>` como resultados `screenshot` (la URL viene de
+  `final_url`/`url` del JSONL); `saveOutput()` guarda solo las rutas en
+  `data/gowitness-output.txt`. `assets.serveScreenshot()` sirve esas imágenes con validación del
+  nombre, MIME según extensión y la protección de la sesión global; se expone como
+  `/screenshots/:name` y como `/s/:id`, donde `id` es el nombre en base64url. El frontend usa siempre
+  `/s/:id` para la miniatura y el enlace, de modo que AdGuard no vea `publicidad`/`marketing` en la
+  URL de la imagen (bloqueaba la subrecarga pero permitía la navegación directa). En los informes aparecen en
+  **Capturas** como miniaturas; cada resultado guarda la ruta y la URL de origen separadas por un
+  tabulador, y `buildResultsOutput` pinta la imagen con esa URL como título visible debajo de la
+  miniatura (`.screenshot-caption`), además de `title` y `alt`. La galería usa
+  `grid-template-columns: repeat(2, minmax(0, 1fr))` (dos por fila). La imagen usa `height: 180 px`,
+  `object-fit: cover` y `object-position: top center` (130 px en móvil): las capturas muy altas se
+  cortan en lugar de estirar su tarjeta y desajustar la fila. El `src` lleva `?v=<Date.now()>` para
+  evitar que el navegador reutilice una carga fallida cacheada.
 - `subfinder` ejecuta `subfinder -d <target> -silent` sin shell, recoge los subdominios de fuentes
   pasivas, los deduplica y guarda `data/subfinder-output.txt`. Declara
   `resultType: "subdomain"`, checkbox en Subdominios y tooltip `rápido`.
@@ -129,17 +153,19 @@ Los servidores dns validos deben almacenarse en sqlite.
   activar subbrute), limpia ANSI y mensajes con `hostnamesFromOutput()`, descarta el objetivo
   exacto, deduplica y guarda `data/sublist3r-output.txt`. Ambos declaran
   `resultType: "subdomain"`; tooltips `rápido` y `lento` respectivamente.
-- `reversewhois` es un módulo sin binarios ni red: `reverseWhoisQuery()` quita `www`, subdominios y
-  TLD (con sufijos compuestos habituales como `com.es` o `co.uk`) para obtener el nombre principal,
-  construye `https://viewdns.info/reversewhois/?q=<nombre>` con `encodeURIComponent`, lo guarda en
-  `data/reversewhois-output.txt` y devuelve la URL como único hallazgo. Declara
-  `resultType: "reversewhois"`, checkbox en Dominios, icono `whois` y tooltip `rápido`. `saveScan()`
-  guarda ese tipo directamente (no lo clasifica como URL) y `groupedResults()` reubica los enlaces
-  antiguos de ViewDNS guardados como `url`. En los informes aparece en una sección **Reverse Whois**
-  propia: `buildResultsOutput()` (definida en el script compartido de `layout()`) crea
-  `<a target="_blank" rel="noopener noreferrer">` con el texto `ViewDNS`, validando antes el protocolo
-  con `new URL`; las demás URLs muestran su texto completo y los dominios/subdominios siguen siendo
-  texto.
+- `reversewhois` y `ripe` son módulos sin binarios ni red: comparten `queryName()`, que quita `www`,
+  subdominios y TLD (con sufijos compuestos habituales como `com.es` o `co.uk`) para obtener el
+  nombre principal. `runReverseWhois()` construye `https://viewdns.info/reversewhois/?q=<nombre>`
+  con `encodeURIComponent` y lo guarda en `data/reversewhois-output.txt`. `runRipe()` construye
+  `https://apps.db.ripe.net/db-web-ui/query?bflag=false&dflag=false&rflag=true&searchtext=<nombre>&source=RIPE`
+  y lo guarda en `data/ripe-output.txt`. Cada uno devuelve su URL como único hallazgo, declara un
+  `resultType` propio (`reversewhois` / `ripe`), checkbox en Dominios, icono `whois` y tooltip
+  `rápido`. `saveScan()` guarda esos tipos directamente (no los clasifica como URL) y
+  `groupedResults()` reubica enlaces antiguos guardados como `url`. En los informes tienen secciones
+  propias, **Reverse Whois** y **RIPE**: `buildResultsOutput()` (definida en el script compartido de
+  `layout()`) crea `<a target="_blank" rel="noopener noreferrer">` con el texto `ViewDNS` o
+  `ripe.net` según el tipo, validando antes el protocolo con `new URL`; las demás URLs muestran su
+  texto completo y los dominios/subdominios siguen siendo texto.
 - `alterx` usa los subdominios guardados para el target (`getSubdomains` en `db.ts`) como
   semilla y encadena `alterx | dnsx` por stdin; sin shell. Si no hay semillas, avisa de que
   hay que ejecutar `shuffledns` primero.
@@ -246,7 +272,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   `history.replaceState` para reflejar el modo en la URL: `?view=raw` para Raw, sin parámetro
   para Informe.
 - `renderInforme` muestra el informe agregado (tiempo total, recuentos y bloques por tipo,
-  ahora también **URLs (N)**); `renderRaw` muestra un bloque `.raw-tool` por
+  ahora también **URLs (N)**, **Reverse Whois**, **RIPE** y **Capturas**); `renderRaw` muestra un
+  bloque `.raw-tool` por
   herramienta con `data.scans` ordenado por `id ASC` (orden de ejecución), usa `formatResults`
   (`Dominios:` / `Subdominios:` / `URLs:`) y añade un botón **Copiar** por bloque.
   Las listas largas de URLs tienen `max-height` con scroll. Todos los `pre` (salida de `/scan`,
@@ -260,13 +287,14 @@ Los servidores dns validos deben almacenarse en sqlite.
   llama a `preventDefault()` y `stopPropagation()` para no plegar el bloque. Todo se construye
   con `replaceChildren`/`textContent`, sin inyectar HTML. La vista sigue recargando cada 1,5 s
   mientras `report.status === "running"`.
-- Los módulos se agrupan en cinco secciones en `/scan` (Subdominios, Dominios, DNS con `dig` y
-  `whois`, Crawlers con `katana` y `gau`, e Integral con `reconftw`), cada una con un botón
-  **Seleccionar todos** junto a su título; el botón global se llama **Escaneo completo**. Las
-  secciones se envuelven en dos `<details class="module-category" open>`: **Reconocimiento
-  horizontal** conserva Subdominios, Dominios, Crawlers e Integral, y **Reconocimiento vertical**
-  contiene DNS. Ambos arrancan abiertos y el chevron se dibuja con `::before` ocultando el marker
-  nativo. Los checkboxes nacen marcados solo si
+- Los módulos se agrupan en seis secciones en `/scan` (Subdominios, Dominios, DNS con `dig` y
+  `whois`, Crawlers con `katana` y `gau`, Integral con `reconftw` y Screenshots con `gowitness`),
+  cada una con un botón **Seleccionar todos** junto a su título; el botón global se llama
+  **Escaneo completo**. Las secciones se envuelven en tres
+  `<details class="module-category" open>`: **Reconocimiento horizontal** conserva Subdominios,
+  Dominios, Crawlers e Integral; **Reconocimiento vertical** contiene DNS; y **Extras** contiene
+  Screenshots, que se ejecuta al final de todo. Todos arrancan abiertos y el chevron se dibuja con
+  `::before` ocultando el marker nativo. Los checkboxes nacen marcados solo si
   sus binarios están disponibles: `missingBinaries()` es `async`, usa `Bun.which` sobre
   `moduleBinaries` y **espera** `Bun.file().exists()` para las rutas que empiezan por `~/` (como
   `~/reconftw/reconftw.sh`); en esta versión de Bun `exists()` devuelve una Promise, así que una
@@ -280,8 +308,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   de ese lanzamiento.
 - Cada `<label class="check">` lleva `data-doc` con una descripción en español tomada de los
   repositorios originales (ProjectDiscovery para shuffledns/alterx/dnsx/katana/httpx, lc/gau
-  para gau, six2dez para reconftw, az7rb para crt.sh, UnaPibaGeek para ctfr, Josue87 para
-  analyticsrelationships y glebarez para cero). El tooltip de ReconFTW incluye además el aviso
+  para gau, sensepost para gowitness, six2dez para reconftw, az7rb para crt.sh, UnaPibaGeek para
+  ctfr, Josue87 para analyticsrelationships y glebarez para cero). El tooltip de ReconFTW incluye
+  además el aviso
   exacto: `*CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de
   denegación de servicio.` El script crea un
   tooltip flotante que se
@@ -297,7 +326,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   (fuentes pasivas o consultas breves), `shuffledns` y `ctfr` normales (fuerza bruta DNS sobre una
   wordlist pequeña y consulta a crt.sh), `Sublist3r` lento (varios motores con esperas),
   `katana` extremadamente lento (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya
-  en cada proveedor y `reconftw` extremadamente lento (framework completo);
+  en cada proveedor, `reconftw` extremadamente lento (framework completo) y `gowitness`
+  extremadamente lento (capturas full-page de todos los hosts del lanzamiento);
   `alterx + dnsx` varía según los subdominios semilla
   (hasta 5 pasadas iterativas con `alterx` y `dnsx`) y `crt.sh + httpx` varía según cuántos
   hosts haya que probar.
@@ -319,7 +349,7 @@ Los servidores dns validos deben almacenarse en sqlite.
   `~/recon-tools/sublist3r-venv` y wrapper en `~/go/bin/sublist3r`), `alterx` + `dnsx`,
   `crt.sh` v3 + `httpx`, `ctfr` (venv en `~/recon-tools/ctfr-venv` con wrapper en `~/go/bin/ctfr`),
   `analyticsrelationships` (clon en `~/recon-tools`, nunca dentro del repo), `cero`, `katana` +
-  `unfurl` y `gau` v2. Los clones auxiliares siguen en `~/recon-tools`.
+  `unfurl`, `gau` v2 y `gowitness`. Los clones auxiliares siguen en `~/recon-tools`.
 - Las herramientas que requieren sudo o scripts interactivos (`dig` con `dnsutils`/`bind-utils`,
   `whois` y el `install.sh` de ReconFTW) no se lanzan desde la app: `/configuración` muestra los
   comandos apt/dnf (detectados con `Bun.which`) para copiar y pegar. Los módulos Go necesitan Go en
