@@ -1,0 +1,293 @@
+/**
+ * Recetas de instalación por módulo. Solo se ejecutan comandos fijos y
+ * whitelisteados: el nombre del módulo nunca se interpola en un shell.
+ */
+import { missingBinaries } from "./scan";
+
+type InstallStep = {
+  label: string;
+  cmd?: string[];
+  cwd?: string;
+  skipIfExists?: string;
+  write?: { path: string; content: string; mode?: number };
+};
+
+const home = Bun.env.HOME ?? "";
+const goBin = `${home}/go/bin`;
+const toolsDir = `${home}/recon-tools`;
+const massdnsDir = `${toolsDir}/massdns`;
+const ctfrDir = `${toolsDir}/ctfr`;
+const ctfrVenv = `${toolsDir}/ctfr-venv`;
+const analyticsDir = `${toolsDir}/AnalyticsRelationships`;
+const reconFtwDir = `${home}/reconftw`;
+
+/** Orden en el que se muestran los módulos en /configuración. */
+export const moduleOrder = [
+  "resolvalid",
+  "shuffledns",
+  "alterx",
+  "crtsh",
+  "ctfr",
+  "analyticsrelationships",
+  "cero",
+  "dig",
+  "whois",
+  "katana",
+  "gau",
+  "reconftw",
+];
+
+export const moduleTitles: Record<string, string> = {
+  resolvalid: "resolvalid (resolvers)",
+  shuffledns: "shuffledns",
+  alterx: "alterx + dnsx",
+  crtsh: "crt.sh + httpx",
+  ctfr: "ctfr",
+  analyticsrelationships: "analyticsrelationships",
+  cero: "cero",
+  dig: "dig",
+  whois: "whois",
+  katana: "katana",
+  gau: "gau",
+  reconftw: "ReconFTW",
+};
+
+const prepareDirs: InstallStep = {
+  label: "Preparar directorios",
+  cmd: ["mkdir", "-p", toolsDir, goBin],
+};
+
+const goInstall = (label: string, pkg: string): InstallStep => ({
+  label,
+  cmd: ["go", "install", "-v", pkg],
+});
+
+/** Módulos instalables automáticamente desde la interfaz. */
+export const installSteps: Record<string, InstallStep[]> = {
+  resolvalid: [goInstall("Instalar resolvalid", "github.com/mmarting/resolvalid@latest")],
+  shuffledns: [
+    goInstall("Instalar shuffledns", "github.com/projectdiscovery/shuffledns/cmd/shuffledns@latest"),
+    prepareDirs,
+    {
+      label: "Clonar massdns",
+      cmd: ["git", "clone", "--depth", "1", "https://github.com/blechschmidt/massdns.git", massdnsDir],
+      skipIfExists: massdnsDir,
+    },
+    { label: "Compilar massdns", cmd: ["make", "-C", massdnsDir] },
+    {
+      label: "Instalar massdns",
+      cmd: ["install", "-m", "755", `${massdnsDir}/bin/massdns`, `${goBin}/massdns`],
+    },
+  ],
+  alterx: [
+    goInstall("Instalar alterx", "github.com/projectdiscovery/alterx/cmd/alterx@latest"),
+    goInstall("Instalar dnsx", "github.com/projectdiscovery/dnsx/cmd/dnsx@latest"),
+  ],
+  crtsh: [
+    goInstall("Instalar crt.sh", "github.com/az7rb/crt.sh/v3@latest"),
+    goInstall("Instalar httpx", "github.com/projectdiscovery/httpx/cmd/httpx@latest"),
+  ],
+  ctfr: [
+    prepareDirs,
+    {
+      label: "Clonar ctfr",
+      cmd: ["git", "clone", "--depth", "1", "https://github.com/UnaPibaGeek/ctfr.git", ctfrDir],
+      skipIfExists: ctfrDir,
+    },
+    { label: "Crear entorno virtual", cmd: ["python3", "-m", "venv", ctfrVenv] },
+    {
+      label: "Instalar dependencias de ctfr",
+      cmd: [`${ctfrVenv}/bin/pip`, "install", "-r", `${ctfrDir}/requirements.txt`],
+    },
+    {
+      label: "Crear ejecutable ctfr",
+      write: {
+        path: `${goBin}/ctfr`,
+        content: `#!/usr/bin/env bash\nexec "${ctfrVenv}/bin/python" "${ctfrDir}/ctfr.py" "$@"\n`,
+        mode: 0o755,
+      },
+    },
+  ],
+  analyticsrelationships: [
+    prepareDirs,
+    {
+      label: "Clonar AnalyticsRelationships",
+      cmd: ["git", "clone", "--depth", "1", "https://github.com/Josue87/AnalyticsRelationships.git", analyticsDir],
+      skipIfExists: analyticsDir,
+    },
+    { label: "Compilar analyticsrelationships", cmd: ["go", "build", "-ldflags=-s -w"], cwd: analyticsDir },
+    {
+      label: "Instalar analyticsrelationships",
+      cmd: ["install", "-m", "755", `${analyticsDir}/analyticsrelationships`, `${goBin}/analyticsrelationships`],
+    },
+  ],
+  cero: [goInstall("Instalar cero", "github.com/glebarez/cero@latest")],
+  katana: [
+    goInstall("Instalar katana", "github.com/projectdiscovery/katana/cmd/katana@latest"),
+    goInstall("Instalar unfurl", "github.com/tomnomnom/unfurl@latest"),
+  ],
+  gau: [goInstall("Instalar gau", "github.com/lc/gau/v2/cmd/gau@latest")],
+};
+
+/**
+ * Módulos que requieren sudo o un script interactivo: se muestran los comandos
+ * para que el usuario los copie y pegue, nunca se ejecutan desde la app.
+ */
+const manualSteps: Record<string, { apt: string[]; dnf: string[] }> = {
+  dig: {
+    apt: ["sudo apt-get update", "sudo apt-get install -y dnsutils"],
+    dnf: ["sudo dnf install -y bind-utils"],
+  },
+  whois: {
+    apt: ["sudo apt-get install -y whois"],
+    dnf: ["sudo dnf install -y whois"],
+  },
+  reconftw: {
+    apt: [
+      "test -d ~/reconftw || git clone --depth 1 https://github.com/six2dez/reconftw ~/reconftw",
+      "cd ~/reconftw && ./install.sh --verbose",
+    ],
+    dnf: [
+      "test -d ~/reconftw || git clone --depth 1 https://github.com/six2dez/reconftw ~/reconftw",
+      "cd ~/reconftw && ./install.sh --verbose",
+    ],
+  },
+};
+
+function packageManager(): "apt" | "dnf" | "unknown" {
+  if (Bun.which("apt-get")) return "apt";
+  if (Bun.which("dnf")) return "dnf";
+  return "unknown";
+}
+
+/** En Docker (root) los comandos no necesitan sudo. */
+function sudoPrefix(): string {
+  return typeof process.getuid === "function" && process.getuid() === 0 ? "" : "sudo ";
+}
+
+function withSudo(command: string): string {
+  const sudo = sudoPrefix();
+  return sudo ? command : command.replace(/^sudo\s+/, "");
+}
+
+/** Comandos que el usuario debe ejecutar por su cuenta para un módulo. */
+export function manualCommands(module: string): string[] {
+  const steps = manualSteps[module];
+  if (!steps) return [];
+  const manager = packageManager();
+  if (manager === "apt") return steps.apt.map(withSudo);
+  if (manager === "dnf") return steps.dnf.map(withSudo);
+  return [
+    ...steps.apt.map((command) => `[Ubuntu/Debian] ${withSudo(command)}`),
+    ...steps.dnf.map((command) => `[Fedora/RHEL] ${withSudo(command)}`),
+  ];
+}
+
+export function isInstallable(module: string): boolean {
+  return module in installSteps;
+}
+
+export function isManual(module: string): boolean {
+  return module in manualSteps;
+}
+
+function environment(): Record<string, string> {
+  return {
+    ...Bun.env,
+    PATH: `/usr/local/go/bin:${goBin}:${Bun.env.PATH ?? ""}`,
+  };
+}
+
+function pathExists(path: string): boolean {
+  return Bun.spawnSync({
+    cmd: ["test", "-e", path],
+    stdout: "ignore",
+    stderr: "ignore",
+  }).exitCode === 0;
+}
+
+function meaningful(text: string): string {
+  return text
+    .replace(/\u001b\[[0-9;]*m/g, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" · ");
+}
+
+async function run(step: InstallStep): Promise<void> {
+  if (!step.cmd) return;
+  let child;
+  try {
+    child = Bun.spawn({
+      cmd: step.cmd,
+      ...(step.cwd ? { cwd: step.cwd } : {}),
+      env: environment(),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`No se pudo ejecutar ${step.cmd[0]} (${step.label}): ${message}`);
+  }
+
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+
+  if (exitCode !== 0) {
+    const detail = meaningful(stdout) || meaningful(stderr) || "sin detalles";
+    throw new Error(`${step.label} falló (código ${exitCode}): ${detail}`);
+  }
+}
+
+/** Ejecuta las recetas de un módulo y devuelve un resumen legible. */
+export async function installModule(module: string): Promise<string> {
+  const steps = installSteps[module];
+  if (!steps) {
+    throw new Error("Ese módulo no se puede instalar desde el menú.");
+  }
+
+  const lines: string[] = [];
+  for (const step of steps) {
+    if (step.skipIfExists && pathExists(step.skipIfExists)) {
+      lines.push(`· ${step.label}: ya existe`);
+      continue;
+    }
+    if (step.write) {
+      await Bun.write(step.write.path, step.write.content);
+      if (step.write.mode !== undefined) {
+        await run({
+          label: `Permisos de ${step.write.path}`,
+          cmd: ["chmod", (step.write.mode & 0o777).toString(8), step.write.path],
+        });
+      }
+      lines.push(`· ${step.label}: OK`);
+      continue;
+    }
+    await run(step);
+    lines.push(`· ${step.label}: OK`);
+  }
+
+  return lines.join("\n");
+}
+
+/** Binarios que faltan para una herramienta, incluida la validación de resolvers. */
+export async function missingFor(module: string): Promise<string[]> {
+  if (module === "resolvalid") {
+    return Bun.which("resolvalid") ? [] : ["resolvalid"];
+  }
+  return missingBinaries(module);
+}
+
+/** Estado actual de los módulos: binarios que faltan para cada uno. */
+export async function modulesStatus(): Promise<Record<string, string[]>> {
+  const status: Record<string, string[]> = {};
+  for (const module of moduleOrder) {
+    status[module] = await missingFor(module);
+  }
+  return status;
+}

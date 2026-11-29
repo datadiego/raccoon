@@ -30,6 +30,6 @@ export function showResultado(c: Context) {
   return html(resultadoPage(c.req.param("id")?.trim() ?? ""));
 }
 
-export function showConfiguracion() {
-  return html(configuracionPage());
+export async function showConfiguracion() {
+  return html(await configuracionPage());
 }

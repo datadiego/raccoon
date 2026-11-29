@@ -6,9 +6,10 @@ tanto como informe agregado como por la salida de cada herramienta.
 
 ## Uso
 
-Necesitas Bun, los binarios en el `PATH` y ReconFTW en `~/reconftw`. En Fedora:
-`bash install/fedora.sh`. En Ubuntu: `bash install/ubuntu.sh`, que también instala Go
-(versión estable desde `go.dev`) y añade `/usr/local/go/bin` y `~/go/bin` a `~/.profile`.
+Necesitas Bun y Go en el `PATH`. Entra en la app y usa la pestaña **Configuración**:
+en el apartado **Módulos** puedes instalar cada herramienta por separado con un clic. Los módulos
+que requieren sudo (`dig`, `whois` y ReconFTW) muestran los comandos para copiar y pegar; los
+scripts de `install/` se conservan como referencia, pero ya no son el mecanismo de instalación.
 
 ```sh
 bun install
@@ -17,8 +18,9 @@ bun run dev      # o: bun run start
 
 ### Docker
 
-El `Dockerfile` parte de `oven/bun:1.4` y ejecuta `install/ubuntu.sh`, así que la imagen incluye
-Go y todas las herramientas (incluido ReconFTW). Para levantarla:
+El `Dockerfile` parte de `oven/bun:1.4`, copia Go desde la imagen `golang:1.24` e instala solo las
+dependencias base (`build-essential`, `git`, `make`, Python 3 con venv). Las herramientas se
+instalan desde **Configuración → Módulos** tras entrar. Para levantarla:
 
 ```sh
 docker compose up -d --build
@@ -69,6 +71,9 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
   header.
 - `POST /api/password` con `{ "currentPassword", "newPassword", "confirmPassword" }`: cambia la
   contraseña del usuario; la sesión actual sigue abierta.
+- `POST /api/install/:module`: instala un módulo concreto desde una whitelist de recetas fijas;
+  devuelve un resumen de los pasos. Los módulos con sudo no tienen ruta de instalación y muestran
+  sus comandos en `/configuración`.
 - `GET /resolvers`, `/scan`, `/resultados`, `/resultados/:id`, `/configuracion`: interfaz HTML.
 - `POST /api/resolvers/validate` con `{ "url": "..." }`: valida y guarda.
 - `GET /api/resolvers`: lista los resolvers guardados.
@@ -266,8 +271,8 @@ bloque por herramienta en orden de ejecución (`id ASC`), con `Dominios:`, `Subd
 poder compartirlo; los textos se construyen con `textContent`, sin inyectar HTML.
 La wordlist por defecto es `wordlist.txt` (editable). Requiere `shuffledns`, `massdns`,
 `analyticsrelationships`, `cero`, `dig`, `whois`, `katana`, `gau`, `unfurl`, `alterx`, `dnsx`,
-`crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y ReconFTW clonado en `~/reconftw` (lo instala
-`install/fedora.sh`).
+`crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y ReconFTW clonado en `~/reconftw`. Cada uno
+se instala desde **Configuración → Módulos**; los que necesitan sudo muestran ahí sus comandos.
 
 En pantallas estrechas (≤720 px) las pestañas se ocultan y se abre un menú burger con los mismos
 enlaces y **Salir**; el header queda en 64 px y el logo de 100 px sobresale por debajo.

@@ -148,7 +148,7 @@ Los servidores dns validos deben almacenarse en sqlite.
   `createElementNS` a partir de `flowIconShapes`: árbol de nodos para subdominios, globo para
   dominios, araña para crawlers (`katana` y `gau` usan `kind: "crawler"` y el color `--blue`) y
   escudo para `reconftw` (`kind: "suite"`, amarillo). `executionOrder()` deriva la cola de los
-  checkboxes y mueve `alterx` al final;
+  checkboxes, mueve `alterx` al final del horizontal y deja `dig`/`whois` al final de todo;
   el envío usa esa misma función para no duplicar la lógica. `renderFlow()` construye los nodos
   y las flechas con `createElement`/`textContent`, numera cada paso y marca el módulo actual con
   el conector animado. `flowColumns()` elige 4/3/2/1 columnas según `flow.clientWidth`; todas
@@ -291,29 +291,34 @@ Los servidores dns validos deben almacenarse en sqlite.
   `ReferralServer`, quita prefijos `whois://`/`rwhois://` y puertos, reutiliza el mismo helper y
   guarda en `data/whois-output.txt`. Ambos declaran `resultType: "domain"` y sus binarios se
   comprueban con `Bun.which`.
-- Los binarios se instalan desde `install/fedora.sh` o `install/ubuntu.sh` con Go (`resolvalid`,
-  `shuffledns`, `analyticsrelationships`, `cero`, `katana`, `gau` v2, `unfurl`, `alterx`, `dnsx`,
-  `httpx` y `crt.sh` v3), Python 3 con `requests` (`ctfr`, instalado como ejecutable), make
-  (`massdns`), `dnsutils`/`bind-utils` (`dig`) y `whois`, y un clon de
-  `https://github.com/six2dez/reconftw` en `~/reconftw` con
-  `./install.sh --verbose`. `AnalyticsRelationships` se clona en `~/recon-tools`, nunca dentro
-  del repo, para no dejar un submódulo sucio que impida hacer push.
-- `install/ubuntu.sh` instala primero las dependencias de Ubuntu (`build-essential`, `curl`,
-  `dnsutils`, `git`, `make`, `python3`, `python3-pip`, `python3-venv`, `whois`) y luego Go estable desde
-  `https://go.dev/VERSION?m=text` en `/usr/local/go` según la arquitectura (`amd64`, `arm64` o
-  `386`). Exporta `/usr/local/go/bin` y `~/go/bin` en el propio script y los añade a `~/.profile`
-  de forma idempotente. `ctfr` se instala en un venv de `~/recon-tools/ctfr-venv` con un wrapper
-  en `~/go/bin/ctfr` para evitar el error `externally-managed-environment` de pip en Ubuntu
-  recientes; todos los clones auxiliares quedan en `~/recon-tools`. `.gitignore` ignora además
-  un eventual `install/AnalyticsRelationships/` heredado de versiones anteriores del script.
-  El helper `run_sudo()` hace que el mismo script funcione como usuario normal (usa `sudo`) o como
-  root dentro de Docker (ejecuta directamente).
+- La instalación ya no depende de un script que instala todo: `src/models/installer.ts` define
+  recetas por herramienta (`installSteps`) con comandos fijos ejecutados con `Bun.spawn` sin shell.
+  `POST /api/install/:module` valida el nombre contra esa whitelist y devuelve un resumen de los
+  pasos. Las recetas cubren `resolvalid`, `shuffledns` + `massdns`, `alterx` + `dnsx`,
+  `crt.sh` v3 + `httpx`, `ctfr` (venv en `~/recon-tools/ctfr-venv` con wrapper en `~/go/bin/ctfr`),
+  `analyticsrelationships` (clon en `~/recon-tools`, nunca dentro del repo), `cero`, `katana` +
+  `unfurl` y `gau` v2. Los clones auxiliares siguen en `~/recon-tools`.
+- Las herramientas que requieren sudo o scripts interactivos (`dig` con `dnsutils`/`bind-utils`,
+  `whois` y el `install.sh` de ReconFTW) no se lanzan desde la app: `/configuración` muestra los
+  comandos apt/dnf (detectados con `Bun.which`) para copiar y pegar. Los módulos Go necesitan Go en
+  el `PATH`; la receta añade `/usr/local/go/bin` y `~/go/bin` al `PATH` de los procesos.
+- `/configuración` renderiza de forma asíncrona un listado con el estado de cada herramienta
+  (`missingFor()`, que reutiliza `missingBinaries()` salvo para `resolvalid`) y un botón
+  **Instalar** o un bloque **Ver comandos**. Las dos secciones (**Módulos** y **Contraseña**) son
+  `<details class="module-category config-section" open>` con el mismo chevron que los grupos de
+  `/scan`. Tras instalar se recarga la página para recalcular estados compartidos (por ejemplo,
+  `massdns`).
+- Los scripts `install/fedora.sh` e `install/ubuntu.sh` se conservan como referencia manual, pero
+  ni la app ni Docker los ejecutan. `.gitignore` ignora un eventual
+  `install/AnalyticsRelationships/` heredado de versiones anteriores.
 
 ### Docker
-- `Dockerfile` usa `oven/bun:1.4`, instala todas las herramientas ejecutando `install/ubuntu.sh`
-  antes de copiar el código (para cachear la capa pesada) y arranca con `bun run start`.
-  `ENV PATH` incluye `/usr/local/go/bin` y `/root/go/bin`; `HOME=/root` para que la app encuentre
-  `~/reconftw`.
+- `Dockerfile` parte de `oven/bun:1.4`, copia `/usr/local/go` desde una etapa `golang:1.24` e
+  instala solo dependencias base (`build-essential`, `ca-certificates`, `git`, `make`, Python 3
+  con venv). No ejecuta scripts de instalación: las herramientas se instalan desde
+  **Configuración → Módulos**. `ENV PATH` incluye `/usr/local/go/bin` y `/root/go/bin`;
+  `HOME=/root` para que la app encuentre `~/reconftw`. Copia también `logo-minimal.png`, que el
+  header sirve desde `/logo-minimal.png`.
 - `docker-compose.yml` expone `${PORT:-3000}:3000`, monta `raccoon-data` en `/app/data`,
   `reconftw-data` en `/root/reconftw/Recon` y `./wordlist.txt` solo de lectura; añade un
   healthcheck contra `/login`.

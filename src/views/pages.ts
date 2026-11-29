@@ -1,3 +1,10 @@
+import {
+  isManual,
+  manualCommands,
+  moduleOrder,
+  moduleTitles,
+  modulesStatus,
+} from "../models/installer";
 import { missingBinaries } from "../models/scan";
 
 const styles = `
@@ -416,6 +423,43 @@ const styles = `
   }
   .settings-form .input { width: 100%; margin-top: 6px; }
   .settings-form .btn-primary { margin-top: 4px; }
+
+  .config-section > .panel { margin-bottom: 0; }
+  .install-list { display: grid; gap: 8px; }
+  .install-item {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 12px; border: 1px solid var(--border-soft); border-radius: 9px;
+    background: rgba(var(--surface-rgb), .55);
+  }
+  .install-info { flex: 1 1 180px; min-width: 0; }
+  .install-info strong { font-size: 13px; color: var(--text-strong); }
+  .install-meta {
+    margin-top: 4px; font-size: 11px; color: var(--muted);
+    overflow-wrap: anywhere; line-height: 1.4;
+  }
+  .install-meta.ok { color: var(--accent); }
+  .install-actions { display: flex; align-items: center; gap: 8px; }
+  .install-item details { position: relative; }
+  .install-details summary {
+    cursor: pointer; list-style: none; padding: 5px 9px; font-size: 11px;
+    color: var(--accent); border: 1px solid var(--border); border-radius: 7px;
+  }
+  .install-details summary::-webkit-details-marker { display: none; }
+  .install-code {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 3;
+    width: min(460px, 80vw); margin: 0; padding: 10px;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    font-size: 11px; line-height: 1.5; color: var(--text-soft);
+  }
+  .install-code button { margin-top: 8px; }
+  .install-item .status { flex: 1 1 100%; margin: 0; }
+  .install-output {
+    flex: 1 1 100%; max-height: 150px; margin: 0; padding: 8px; overflow: auto;
+    border-radius: 7px; background: rgba(var(--bg-rgb), .65);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    font-size: 11px; line-height: 1.5; color: var(--text-soft);
+  }
 
   .menu-toggle {
     display: none; width: 38px; height: 38px; flex: 0 0 auto;
@@ -1687,29 +1731,101 @@ function configuracionScript(): string {
       button.disabled = false;
     }
   });
+
+  for (const installButton of document.querySelectorAll("[data-install]")) {
+    installButton.addEventListener("click", async () => {
+      const module = installButton.getAttribute("data-install");
+      const item = installButton.closest("[data-module]");
+      const state = item.querySelector(".install-status");
+      const output = item.querySelector(".install-output");
+      installButton.disabled = true;
+      output.hidden = true;
+      state.className = "status";
+      state.textContent = "Instalando...";
+      try {
+        const response = await fetch("/api/install/" + encodeURIComponent(module), { method: "POST" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "No se pudo instalar el módulo.");
+        state.className = "status ok";
+        state.textContent = data.message || "Módulo instalado.";
+        if (data.output) {
+          output.textContent = data.output;
+          output.hidden = false;
+        }
+        window.setTimeout(() => window.location.reload(), 1200);
+      } catch (error) {
+        state.className = "status error";
+        state.textContent = error instanceof Error ? error.message : String(error);
+        installButton.disabled = false;
+      }
+    });
+  }
+
+  for (const copyButton of document.querySelectorAll("[data-copy]")) {
+    copyButton.addEventListener("click", async () => {
+      const code = document.getElementById(copyButton.getAttribute("data-copy"));
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        copyButton.textContent = "Copiado";
+      } catch {
+        copyButton.textContent = "No se pudo copiar";
+      }
+    });
+  }
 </script>`;
 }
 
-export function configuracionPage(): string {
+export async function configuracionPage(): Promise<string> {
+  const status = await modulesStatus();
+  const modules = moduleOrder.map((module) => {
+    const missing = status[module] ?? [];
+    const commands = manualCommands(module);
+    const action = missing.length === 0
+      ? ""
+      : commands.length > 0 && isManual(module)
+        ? `<details class="install-details"><summary>Ver comandos</summary><div id="commands-${module}" class="install-code">${escapeAttr(commands.join("\n"))}<button class="btn btn-sm btn-ghost" data-copy="commands-${module}" type="button">Copiar</button></div></details>`
+        : `<button class="btn btn-sm btn-primary" data-install="${module}" type="button">Instalar</button>`;
+
+    return `<div class="install-item" data-module="${module}">
+      <div class="install-info">
+        <strong>${moduleTitles[module] ?? module}</strong>
+        <div class="install-meta${missing.length ? "" : " ok"}">${missing.length ? "Falta " + escapeAttr(missing.join(", ")) : "Instalado"}</div>
+      </div>
+      <div class="install-actions">${action}</div>
+      <p class="install-status status" role="status"></p>
+      <pre class="install-output" hidden></pre>
+    </div>`;
+  }).join("\n");
+
   return layout(
     "configuracion",
     `<h1 class="page-title">Configuración</h1>
-<section class="panel">
-  <h2 class="panel-title">Contraseña</h2>
-  <form id="password-form" class="settings-form">
-    <label>Contraseña actual
-      <input id="current-password" class="input" type="password" name="currentPassword" autocomplete="current-password" required>
-    </label>
-    <label>Nueva contraseña
-      <input id="new-password" class="input" type="password" name="newPassword" autocomplete="new-password" required>
-    </label>
-    <label>Repite la nueva contraseña
-      <input id="confirm-password" class="input" type="password" name="confirmPassword" autocomplete="new-password" required>
-    </label>
-    <p id="password-status" class="status" role="status"></p>
-    <button id="password-button" class="btn btn-primary" type="submit">Cambiar contraseña</button>
-  </form>
-</section>
+<details class="module-category config-section" open>
+  <summary>Módulos</summary>
+  <section class="panel">
+    <div class="install-list">
+      ${modules}
+    </div>
+  </section>
+</details>
+<details class="module-category config-section" open>
+  <summary>Contraseña</summary>
+  <section class="panel">
+    <form id="password-form" class="settings-form">
+      <label>Contraseña actual
+        <input id="current-password" class="input" type="password" name="currentPassword" autocomplete="current-password" required>
+      </label>
+      <label>Nueva contraseña
+        <input id="new-password" class="input" type="password" name="newPassword" autocomplete="new-password" required>
+      </label>
+      <label>Repite la nueva contraseña
+        <input id="confirm-password" class="input" type="password" name="confirmPassword" autocomplete="new-password" required>
+      </label>
+      <p id="password-status" class="status" role="status"></p>
+      <button id="password-button" class="btn btn-primary" type="submit">Cambiar contraseña</button>
+    </form>
+  </section>
+</details>
 ${configuracionScript()}`
   );
 }

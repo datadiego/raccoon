@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import * as assets from "./controllers/assets";
 import * as auth from "./controllers/auth";
 import * as audio from "./controllers/audio";
+import * as install from "./controllers/install";
 import * as pages from "./controllers/pages";
 import * as resolvers from "./controllers/resolvers";
 import * as results from "./controllers/results";
@@ -42,6 +43,7 @@ app.get("/logo-minimal.png", assets.logoMinimal);
 app.post("/api/login", auth.login);
 app.get("/logout", auth.logout);
 app.post("/api/password", auth.changePassword);
+app.post("/api/install/:module", install.install);
 
 app.get("/", pages.redirectToResolvers);
 app.get("/resolvers", pages.showResolvers);
