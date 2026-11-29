@@ -352,15 +352,21 @@ Los servidores dns validos deben almacenarse en sqlite.
   `unfurl`, `gau` v2 y `gowitness`. Los clones auxiliares siguen en `~/recon-tools`.
 - Las herramientas que requieren sudo o scripts interactivos (`dig` con `dnsutils`/`bind-utils`,
   `whois` y el `install.sh` de ReconFTW) no se lanzan desde la app: `/configuración` muestra los
-  comandos apt/dnf (detectados con `Bun.which`) para copiar y pegar. Los módulos Go necesitan Go en
-  el `PATH` (1.26+ por `subfinder`); la receta añade `/usr/local/go/bin` y `~/go/bin` al `PATH` de
-  los procesos.
+  comandos apt/dnf (detectados con `Bun.which`) para copiar y pegar. `shuffledns` es instalable
+  desde la app, pero compilar `massdns` necesita `gcc`/`make`: `manualSteps.shuffledns` muestra
+  `build-essential` (apt) o `gcc make` (dnf) y `/configuración` muestra a la vez **Ver comandos** e
+  **Instalar** cuando un módulo tiene ambas cosas. Los mensajes de error priorizan `stderr` sobre
+  `stdout` y descartan los `make: Entering/Leaving directory`, que ocultaban el error real del
+  compilador. Los módulos Go necesitan Go en el `PATH` (1.26+ por `subfinder`); la receta añade
+  `/usr/local/go/bin` y `~/go/bin` al `PATH` de los procesos.
 - `/configuración` renderiza de forma asíncrona un listado con el estado de cada herramienta
   (`missingFor()`, que reutiliza `missingBinaries()` salvo para `resolvalid`) y un botón
-  **Instalar** o un bloque **Ver comandos**. Las dos secciones (**Módulos** y **Contraseña**) son
+  **Instalar** y/o un bloque **Ver comandos**. Las dos secciones (**Módulos** y **Contraseña**) son
   `<details class="module-category config-section">` (cerrados por defecto) con el mismo chevron
-  que los grupos de `/scan`. Tras instalar se recarga la página para recalcular estados compartidos (por ejemplo,
-  `massdns`).
+  que los grupos de `/scan`. Tras instalar **no se recarga la página**: `POST /api/install/:module`
+  devuelve `stillMissing`, y el script mantiene visibles el mensaje y la salida; si ya no falta nada,
+  cambia el estado a «Instalado» y retira las acciones de ese módulo (útil cuando un binario como
+  `massdns` lo comparte `shuffledns`).
 - Los scripts `install/fedora.sh` e `install/ubuntu.sh` se conservan como referencia manual, pero
   ni la app ni Docker los ejecutan. `.gitignore` ignora un eventual
   `install/AnalyticsRelationships/` heredado de versiones anteriores.

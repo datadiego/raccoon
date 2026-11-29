@@ -174,6 +174,10 @@ export const installSteps: Record<string, InstallStep[]> = {
  * para que el usuario los copie y pegue, nunca se ejecutan desde la app.
  */
 const manualSteps: Record<string, { apt: string[]; dnf: string[] }> = {
+  shuffledns: {
+    apt: ["sudo apt-get update", "sudo apt-get install -y build-essential"],
+    dnf: ["sudo dnf install -y gcc make"],
+  },
   dig: {
     apt: ["sudo apt-get update", "sudo apt-get install -y dnsutils"],
     dnf: ["sudo dnf install -y bind-utils"],
@@ -252,6 +256,8 @@ function meaningful(text: string): string {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
+    // `make` always prints these and they hide the real compiler error.
+    .filter((line) => !/^make(?:\[\d+\])?: (?:Entering|Leaving) directory/.test(line))
     .join(" · ");
 }
 
@@ -279,7 +285,9 @@ async function run(step: InstallStep): Promise<void> {
   ]);
 
   if (exitCode !== 0) {
-    const detail = meaningful(stdout) || meaningful(stderr) || "sin detalles";
+    // Los errores de compilación van a stderr; mostrar solo stdout ocultaba la causa.
+    const detail = [meaningful(stderr), meaningful(stdout)].filter(Boolean).join(" · ")
+      || "sin detalles";
     throw new Error(`${step.label} falló (código ${exitCode}): ${detail}`);
   }
 }

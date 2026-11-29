@@ -1,5 +1,5 @@
 import {
-  isManual,
+  isInstallable,
   manualCommands,
   moduleOrder,
   moduleTitles,
@@ -1884,7 +1884,18 @@ function configuracionScript(): string {
           output.textContent = data.output;
           output.hidden = false;
         }
-        window.setTimeout(() => window.location.reload(), 1200);
+        const stillMissing = Array.isArray(data.stillMissing) ? data.stillMissing : [];
+        if (stillMissing.length === 0) {
+          const meta = item.querySelector(".install-meta");
+          if (meta) {
+            meta.textContent = "Instalado";
+            meta.classList.add("ok");
+          }
+          const actions = item.querySelector(".install-actions");
+          if (actions) actions.replaceChildren();
+        } else {
+          installButton.disabled = false;
+        }
       } catch (error) {
         state.className = "status error";
         state.textContent = error instanceof Error ? error.message : String(error);
@@ -1912,11 +1923,15 @@ export async function configuracionPage(): Promise<string> {
   const modules = moduleOrder.map((module) => {
     const missing = status[module] ?? [];
     const commands = manualCommands(module);
+    const installButton = isInstallable(module)
+      ? `<button class="btn btn-sm btn-primary" data-install="${module}" type="button">Instalar</button>`
+      : "";
+    const commandBlock = commands.length
+      ? `<details class="install-details"><summary>Ver comandos</summary><div id="commands-${module}" class="install-code">${escapeAttr(commands.join("\n"))}<button class="btn btn-sm btn-ghost" data-copy="commands-${module}" type="button">Copiar</button></div></details>`
+      : "";
     const action = missing.length === 0
       ? ""
-      : commands.length > 0 && isManual(module)
-        ? `<details class="install-details"><summary>Ver comandos</summary><div id="commands-${module}" class="install-code">${escapeAttr(commands.join("\n"))}<button class="btn btn-sm btn-ghost" data-copy="commands-${module}" type="button">Copiar</button></div></details>`
-        : `<button class="btn btn-sm btn-primary" data-install="${module}" type="button">Instalar</button>`;
+      : [commandBlock, installButton].filter(Boolean).join("");
 
     return `<div class="install-item" data-module="${module}">
       <div class="install-info">

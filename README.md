@@ -8,8 +8,13 @@ tanto como informe agregado como por la salida de cada herramienta.
 
 Necesitas Bun y Go 1.26 o superior en el `PATH` (lo requiere `subfinder`). Entra en la app y usa la pestaña **Configuración**:
 en el apartado **Módulos** puedes instalar cada herramienta por separado con un clic. Los módulos
-que requieren sudo (`dig`, `whois` y ReconFTW) muestran los comandos para copiar y pegar; los
-scripts de `install/` se conservan como referencia, pero ya no son el mecanismo de instalación.
+que requieren sudo (`dig`, `whois`, ReconFTW y los compiladores previos de `shuffledns`) muestran
+los comandos para copiar y pegar; los scripts de `install/` se conservan como referencia, pero ya no
+son el mecanismo de instalación. Para compilar `massdns` necesitas `gcc` y `make`: en Ubuntu/Debian
+(`sudo apt-get install -y build-essential`) o Fedora/RHEL (`sudo dnf install -y gcc make`). Los
+comandos aparecen en **Configuración → Módulos → shuffledns** junto al botón **Instalar**.
+Tras instalar, la página no se recarga: se mantiene el mensaje y la salida de cada paso y se marca
+el módulo como instalado solo si ya no falta ningún binario.
 
 ```sh
 bun install

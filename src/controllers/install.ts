@@ -18,6 +18,7 @@ export async function install(c: Context) {
     return c.json({
       ok: true,
       message: `${moduleTitles[module] ?? module} ya está instalado.`,
+      stillMissing: [],
       output: "",
     });
   }
@@ -30,6 +31,7 @@ export async function install(c: Context) {
       message: stillMissing.length
         ? `Instalación terminada, pero aún faltan: ${stillMissing.join(", ")}.`
         : `${moduleTitles[module] ?? module} instalado.`,
+      stillMissing,
       output,
     });
   } catch (error) {
