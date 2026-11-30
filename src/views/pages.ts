@@ -454,6 +454,15 @@ const styles = `
   }
   .deps-note a { color: var(--accent); }
   .command-item { align-items: stretch; }
+  .module-commands { flex: 1 1 100%; }
+  .module-commands summary {
+    cursor: pointer; list-style: none; display: inline-block;
+    padding: 5px 9px; font-size: 11px; color: var(--accent);
+    border: 1px solid var(--border); border-radius: 7px;
+  }
+  .module-commands summary::-webkit-details-marker { display: none; }
+  .module-command-groups { display: grid; gap: 8px; margin-top: 8px; }
+  .command-group strong { display: block; margin-bottom: 4px; font-size: 11px; color: var(--accent); }
   .install-code.command-code {
     position: relative; top: auto; right: auto; z-index: auto; flex: 1 1 100%;
     width: 100%; min-width: 0; margin-top: 4px; padding-right: 34px;
@@ -1947,6 +1956,13 @@ function copyIconButton(id: string): string {
 }
 
 function commandGroupBlock(id: string, label: string, commands: string[]): string {
+  return `<div class="command-group">
+      <strong>${escapeAttr(label)}</strong>
+      <div id="${id}" class="install-code command-code">${escapeAttr(commands.join("\n"))}${copyIconButton(id)}</div>
+    </div>`;
+}
+
+function commandGroupCard(id: string, label: string, commands: string[]): string {
   return `<div class="install-item command-item">
       <div class="install-info">
         <strong>${escapeAttr(label)}</strong>
@@ -1958,7 +1974,7 @@ function commandGroupBlock(id: string, label: string, commands: string[]): strin
 export async function configuracionPage(): Promise<string> {
   const status = await modulesStatus();
   const depBlocks = dependencyGroups().map((group, index) =>
-    commandGroupBlock(`commands-deps-${index}`, group.label, group.commands)
+    commandGroupCard(`commands-deps-${index}`, group.label, group.commands)
   ).join("\n");
   const modules = moduleOrder.map((module) => {
     const missing = status[module] ?? [];
@@ -1967,10 +1983,15 @@ export async function configuracionPage(): Promise<string> {
       ? `<button class="btn btn-sm btn-primary" data-install="${module}" type="button">Instalar</button>`
       : "";
     const action = missing.length === 0 ? "" : installButton;
-    const commandBlocks = missing.length
-      ? groups.map((group, index) =>
-          commandGroupBlock(`commands-${module}-${index}`, group.label, group.commands)
-        ).join("\n")
+    const commandDetails = groups.length && missing.length
+      ? `<details class="module-commands">
+          <summary>Ver comandos</summary>
+          <div class="module-command-groups">
+            ${groups.map((group, index) =>
+              commandGroupBlock(`commands-${module}-${index}`, group.label, group.commands)
+            ).join("\n")}
+          </div>
+        </details>`
       : "";
 
     return `<div class="install-item" data-module="${module}">
@@ -1979,10 +2000,10 @@ export async function configuracionPage(): Promise<string> {
         <div class="install-meta${missing.length ? "" : " ok"}">${missing.length ? "Falta " + escapeAttr(missing.join(", ")) : "Instalado"}</div>
       </div>
       ${action ? `<div class="install-actions">${action}</div>` : ""}
+      ${commandDetails}
       <p class="install-status status" role="status"></p>
       <pre class="install-output" hidden></pre>
-    </div>
-${commandBlocks}`;
+    </div>`;
   }).join("\n");
 
   return layout(

@@ -372,10 +372,10 @@ Los servidores dns validos deben almacenarse en sqlite.
   `.install-code` de los popups, o el bloque se sale del contenedor. Lleva un botón `.copy-icon` con
   SVG de portapapeles a la derecha, dentro del bloque; Ubuntu usa un único comando con `&&` para no
   repetir líneas. `manualCommandGroups()` hace lo mismo para los módulos manuales (`dig`, `whois`,
-  ReconFTW): cada sistema aparece como `.install-item command-item` hermano del módulo dentro de
-  **Módulos**, con su título y su bloque copiable, sin `<details>` de «Ver comandos». Si un módulo
-  tiene ambos, **Instalar** queda en la fila del módulo. El script clona el bloque y elimina los
-  `<button>` para copiar solo el texto, y el icono
+  ReconFTW): la fila del módulo lleva un `<details class="module-commands">` con **Ver comandos** y,
+  dentro de esa misma tarjeta, `.command-group` por sistema con su título y su bloque copiable; no son
+  tarjetas hermanas. Si un módulo tiene ambos, **Instalar** queda en la fila del módulo. El script
+  clona el bloque y elimina los `<button>` para copiar solo el texto, y el icono
   cambia de `title`/`aria-label` durante 1,2 s sin perder el SVG. Bun no se menciona: si la app está
   corriendo, ya está instalado.
 - `/configuración` renderiza de forma asíncrona un listado con el estado de cada herramienta
