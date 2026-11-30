@@ -375,9 +375,11 @@ Los servidores dns validos deben almacenarse en sqlite.
   ReconFTW): la fila del módulo lleva un `<details class="module-commands">` con **Ver comandos** y,
   dentro de esa misma tarjeta, `.command-group` por sistema con su título y su bloque copiable; no son
   tarjetas hermanas. Si un módulo tiene ambos, **Instalar** queda en la fila del módulo. El script
-  clona el bloque y elimina los `<button>` para copiar solo el texto, y el icono
-  cambia de `title`/`aria-label` durante 1,2 s sin perder el SVG. Bun no se menciona: si la app está
-  corriendo, ya está instalado.
+  clona el bloque y elimina los `<button>` para copiar solo el texto. `copyText()` usa
+  `navigator.clipboard.writeText` y, si falla (por ejemplo al abrir la app por IP en vez de
+  `localhost`), un `<textarea>` oculto con `document.execCommand("copy")`; el icono pasa a una marca
+  de check y vuelve al portapapeles en 1,2 s. Bun no se menciona: si la app está corriendo, ya está
+  instalado.
 - `/configuración` renderiza de forma asíncrona un listado con el estado de cada herramienta
   (`missingFor()`, que reutiliza `missingBinaries()` salvo para `resolvalid`) y un botón
   **Instalar** y/o un bloque de comandos con icono de copiar. Las tres secciones (**Dependencias del sistema**,

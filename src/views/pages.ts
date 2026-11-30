@@ -1927,22 +1927,57 @@ function configuracionScript(): string {
     });
   }
 
+  const copySvg = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+  const checkSvg = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>';
+
+  async function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Algunos navegadores lo bloquean; probamos el método clásico.
+      }
+    }
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "");
+    helper.style.position = "fixed";
+    helper.style.top = "-1000px";
+    document.body.appendChild(helper);
+    helper.focus();
+    helper.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    helper.remove();
+    return ok;
+  }
+
   for (const copyButton of document.querySelectorAll("[data-copy]")) {
     copyButton.addEventListener("click", async () => {
       const code = document.getElementById(copyButton.getAttribute("data-copy"));
+      if (!code) return;
       try {
         const text = code.cloneNode(true);
         text.querySelectorAll("button").forEach((button) => button.remove());
-        await navigator.clipboard.writeText(text.textContent.trim());
+        if (!(await copyText(text.textContent.trim()))) throw new Error("No se pudo copiar");
+        copyButton.innerHTML = checkSvg;
         copyButton.classList.add("copied");
         copyButton.setAttribute("aria-label", "Copiado");
         copyButton.setAttribute("title", "Copiado");
         window.setTimeout(() => {
+          copyButton.innerHTML = copySvg;
           copyButton.classList.remove("copied");
           copyButton.setAttribute("aria-label", "Copiar");
           copyButton.setAttribute("title", "Copiar");
         }, 1200);
       } catch {
+        copyButton.innerHTML = copySvg;
+        copyButton.classList.remove("copied");
         copyButton.setAttribute("aria-label", "No se pudo copiar");
         copyButton.setAttribute("title", "No se pudo copiar");
       }
