@@ -174,17 +174,23 @@ export const installSteps: Record<string, InstallStep[]> = {
  * Módulos que requieren sudo o un script interactivo: se muestran los comandos
  * para que el usuario los copie y pegue, nunca se ejecutan desde la app.
  */
-const manualSteps: Record<string, { apt: string[]; dnf: string[] }> = {
+const manualSteps: Record<string, { apt: string[]; arch: string[]; dnf: string[] }> = {
   dig: {
     apt: ["sudo apt-get update", "sudo apt-get install -y dnsutils"],
+    arch: ["sudo pacman -S --needed bind"],
     dnf: ["sudo dnf install -y bind-utils"],
   },
   whois: {
     apt: ["sudo apt-get install -y whois"],
+    arch: ["sudo pacman -S --needed whois"],
     dnf: ["sudo dnf install -y whois"],
   },
   reconftw: {
     apt: [
+      "test -d ~/reconftw || git clone --depth 1 https://github.com/six2dez/reconftw ~/reconftw",
+      "cd ~/reconftw && ./install.sh --verbose",
+    ],
+    arch: [
       "test -d ~/reconftw || git clone --depth 1 https://github.com/six2dez/reconftw ~/reconftw",
       "cd ~/reconftw && ./install.sh --verbose",
     ],
@@ -194,12 +200,6 @@ const manualSteps: Record<string, { apt: string[]; dnf: string[] }> = {
     ],
   },
 };
-
-function packageManager(): "apt" | "dnf" | "unknown" {
-  if (Bun.which("apt-get")) return "apt";
-  if (Bun.which("dnf")) return "dnf";
-  return "unknown";
-}
 
 /** En Docker (root) los comandos no necesitan sudo. */
 function sudoPrefix(): string {
@@ -211,17 +211,18 @@ function withSudo(command: string): string {
   return sudo ? command : command.replace(/^sudo\s+/, "");
 }
 
-/** Comandos que el usuario debe ejecutar por su cuenta para un módulo. */
-export function manualCommands(module: string): string[] {
+/** Comandos que el usuario ejecuta por su cuenta, agrupados por sistema. */
+export function manualCommandGroups(module: string): { label: string; commands: string[] }[] {
   const steps = manualSteps[module];
   if (!steps) return [];
-  const manager = packageManager();
-  if (manager === "apt") return steps.apt.map(withSudo);
-  if (manager === "dnf") return steps.dnf.map(withSudo);
   return [
-    ...steps.apt.map((command) => `[Ubuntu/Debian] ${withSudo(command)}`),
-    ...steps.dnf.map((command) => `[Fedora/RHEL] ${withSudo(command)}`),
-  ];
+    { label: "Ubuntu/Debian", commands: steps.apt },
+    { label: "Arch", commands: steps.arch },
+    { label: "Fedora/RHEL", commands: steps.dnf },
+  ].map((group) => ({
+    label: group.label,
+    commands: [group.commands.map(withSudo).join(" && ")],
+  }));
 }
 
 /** Prerrequisitos del sistema, mostrados encima de la lista de módulos. */

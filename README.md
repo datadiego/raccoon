@@ -13,7 +13,8 @@ requisitos (Go, `gcc`/`make`, `git`, Python 3 con `venv`/`pip` y `curl`) con com
 Arch y Fedora/RHEL, una distro por fila; cada bloque lleva un icono de copiar a la derecha, dentro
 del código. En **Módulos** puedes
 instalar cada herramienta por separado con un clic. Los módulos que requieren sudo (`dig`, `whois` y
-ReconFTW) muestran sus comandos; los scripts de `install/` se conservan como referencia, pero ya no
+ReconFTW) muestran un bloque por sistema (Ubuntu/Debian, Arch y Fedora/RHEL) con el mismo estilo que
+**Dependencias del sistema**: título, código y botón de copiar. Los scripts de `install/` se conservan como referencia, pero ya no
 son el mecanismo de instalación. Si faltan `gcc`/`make` para compilar `massdns`, el error de
 **Compilar massdns** lo indica y puedes instalarlos tú antes de reintentar. `shuffledns` solo muestra
 el botón **Instalar**.

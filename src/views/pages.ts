@@ -1,7 +1,7 @@
 import {
   dependencyGroups,
   isInstallable,
-  manualCommands,
+  manualCommandGroups,
   moduleOrder,
   moduleTitles,
   modulesStatus,
@@ -453,20 +453,20 @@ const styles = `
     overflow-wrap: anywhere;
   }
   .deps-note a { color: var(--accent); }
-  .dep-item { align-items: stretch; }
-  .install-code.deps-code {
+  .command-item { align-items: stretch; }
+  .install-code.command-code {
     position: relative; top: auto; right: auto; z-index: auto; flex: 1 1 100%;
     width: 100%; min-width: 0; margin-top: 4px; padding-right: 34px;
   }
-  .deps-code .copy-icon {
+  .command-code .copy-icon {
     position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
     display: inline-flex; align-items: center; justify-content: center;
     width: 24px; height: 24px; margin: 0; padding: 0;
     color: var(--muted); background: transparent; border: 1px solid transparent;
     border-radius: 5px; cursor: pointer;
   }
-  .deps-code .copy-icon:hover,
-  .deps-code .copy-icon.copied { color: var(--accent); border-color: var(--border); }
+  .command-code .copy-icon:hover,
+  .command-code .copy-icon.copied { color: var(--accent); border-color: var(--border); }
   .install-list { display: grid; gap: 8px; }
   .install-item {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
@@ -481,12 +481,6 @@ const styles = `
   }
   .install-meta.ok { color: var(--accent); }
   .install-actions { display: flex; align-items: center; gap: 8px; }
-  .install-item details { position: relative; }
-  .install-details summary {
-    cursor: pointer; list-style: none; padding: 5px 9px; font-size: 11px;
-    color: var(--accent); border: 1px solid var(--border); border-radius: 7px;
-  }
-  .install-details summary::-webkit-details-marker { display: none; }
   .install-code {
     position: absolute; right: 0; top: calc(100% + 6px); z-index: 3;
     width: min(460px, 80vw); margin: 0; padding: 10px;
@@ -1948,39 +1942,47 @@ function configuracionScript(): string {
 </script>`;
 }
 
+function copyIconButton(id: string): string {
+  return `<button class="copy-icon" data-copy="${id}" type="button" aria-label="Copiar" title="Copiar"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button>`;
+}
+
+function commandGroupBlock(id: string, label: string, commands: string[]): string {
+  return `<div class="install-item command-item">
+      <div class="install-info">
+        <strong>${escapeAttr(label)}</strong>
+      </div>
+      <div id="${id}" class="install-code command-code">${escapeAttr(commands.join("\n"))}${copyIconButton(id)}</div>
+    </div>`;
+}
+
 export async function configuracionPage(): Promise<string> {
   const status = await modulesStatus();
-  const depBlocks = dependencyGroups().map((group, index) => {
-    const id = `commands-deps-${index}`;
-    return `<div class="install-item dep-item">
-      <div class="install-info">
-        <strong>${escapeAttr(group.label)}</strong>
-      </div>
-      <div id="${id}" class="install-code deps-code">${escapeAttr(group.commands.join("\n"))}<button class="copy-icon" data-copy="${id}" type="button" aria-label="Copiar" title="Copiar"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button></div>
-    </div>`;
-  }).join("\n");
+  const depBlocks = dependencyGroups().map((group, index) =>
+    commandGroupBlock(`commands-deps-${index}`, group.label, group.commands)
+  ).join("\n");
   const modules = moduleOrder.map((module) => {
     const missing = status[module] ?? [];
-    const commands = manualCommands(module);
+    const groups = manualCommandGroups(module);
     const installButton = isInstallable(module)
       ? `<button class="btn btn-sm btn-primary" data-install="${module}" type="button">Instalar</button>`
       : "";
-    const commandBlock = commands.length
-      ? `<details class="install-details"><summary>Ver comandos</summary><div id="commands-${module}" class="install-code">${escapeAttr(commands.join("\n"))}<button class="btn btn-sm btn-ghost" data-copy="commands-${module}" type="button">Copiar</button></div></details>`
+    const action = missing.length === 0 ? "" : installButton;
+    const commandBlocks = missing.length
+      ? groups.map((group, index) =>
+          commandGroupBlock(`commands-${module}-${index}`, group.label, group.commands)
+        ).join("\n")
       : "";
-    const action = missing.length === 0
-      ? ""
-      : [commandBlock, installButton].filter(Boolean).join("");
 
     return `<div class="install-item" data-module="${module}">
       <div class="install-info">
         <strong>${moduleTitles[module] ?? module}</strong>
         <div class="install-meta${missing.length ? "" : " ok"}">${missing.length ? "Falta " + escapeAttr(missing.join(", ")) : "Instalado"}</div>
       </div>
-      <div class="install-actions">${action}</div>
+      ${action ? `<div class="install-actions">${action}</div>` : ""}
       <p class="install-status status" role="status"></p>
       <pre class="install-output" hidden></pre>
-    </div>`;
+    </div>
+${commandBlocks}`;
   }).join("\n");
 
   return layout(

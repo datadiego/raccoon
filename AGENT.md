@@ -352,9 +352,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   `crt.sh` v3 + `httpx`, `ctfr` (venv en `~/recon-tools/ctfr-venv` con wrapper en `~/go/bin/ctfr`),
   `analyticsrelationships` (clon en `~/recon-tools`, nunca dentro del repo), `cero`, `katana` +
   `unfurl`, `gau` v2 y `gowitness`. Los clones auxiliares siguen en `~/recon-tools`.
-- Las herramientas que requieren sudo o scripts interactivos (`dig` con `dnsutils`/`bind-utils`,
+- Las herramientas que requieren sudo o scripts interactivos (`dig` con `dnsutils`/`bind`/`bind-utils`,
   `whois` y el `install.sh` de ReconFTW) no se lanzan desde la app: `/configuración` muestra los
-  comandos apt/dnf (detectados con `Bun.which`) para copiar y pegar. `shuffledns` es instalable
+  comandos para Ubuntu/Debian, Arch y Fedora/RHEL. `shuffledns` es instalable
   desde la app, pero compilar `massdns` necesita `gcc`/`make`; si faltan, el error de
   **Compilar massdns** lo indica. Los mensajes de error priorizan `stderr` sobre `stdout` y descartan
   los `make: Entering/Leaving directory`, que ocultaban el error real del compilador. Los módulos Go
@@ -367,16 +367,20 @@ Los servidores dns validos deben almacenarse en sqlite.
   más `git` y `curl`; Go no se incluye porque 1.26+ se instala desde https://go.dev/doc/install.
   `/configuración` los muestra en una sección `<details class="module-category config-section">`
   llamada **Dependencias del sistema**, cerrada por defecto y situada antes de **Módulos**. Cada distro
-  es un `.install-item` en su propia fila, con el título arriba y el `.install-code.deps-code`
-  (`flex: 1 1 100%`) debajo; resetea `top`/`right`/`z-index`
-  del `.install-code` de los popups, o el bloque se sale del contenedor) y un botón `.copy-icon` con
-  SVG de portapapeles, colocado a la derecha dentro del bloque; Ubuntu usa un único comando con `&&`
-  para no repetir líneas. El script clona el bloque y elimina los `<button>` para copiar solo el texto,
-  y el icono cambia de `title`/`aria-label` durante 1,2 s sin perder el SVG. Bun no se menciona: si la
-  app está corriendo, ya está instalado.
+  es un `.install-item command-item` en su propia fila, con el título arriba y el
+  `.install-code.command-code` (`flex: 1 1 100%`) debajo; resetea `top`/`right`/`z-index` del
+  `.install-code` de los popups, o el bloque se sale del contenedor. Lleva un botón `.copy-icon` con
+  SVG de portapapeles a la derecha, dentro del bloque; Ubuntu usa un único comando con `&&` para no
+  repetir líneas. `manualCommandGroups()` hace lo mismo para los módulos manuales (`dig`, `whois`,
+  ReconFTW): cada sistema aparece como `.install-item command-item` hermano del módulo dentro de
+  **Módulos**, con su título y su bloque copiable, sin `<details>` de «Ver comandos». Si un módulo
+  tiene ambos, **Instalar** queda en la fila del módulo. El script clona el bloque y elimina los
+  `<button>` para copiar solo el texto, y el icono
+  cambia de `title`/`aria-label` durante 1,2 s sin perder el SVG. Bun no se menciona: si la app está
+  corriendo, ya está instalado.
 - `/configuración` renderiza de forma asíncrona un listado con el estado de cada herramienta
   (`missingFor()`, que reutiliza `missingBinaries()` salvo para `resolvalid`) y un botón
-  **Instalar** y/o un bloque **Ver comandos**. Las tres secciones (**Dependencias del sistema**,
+  **Instalar** y/o un bloque de comandos con icono de copiar. Las tres secciones (**Dependencias del sistema**,
   **Módulos** y **Contraseña**) son
   `<details class="module-category config-section">` (cerrados por defecto) con el mismo chevron
   que los grupos de `/scan`. Tras instalar **no se recarga la página**: `POST /api/install/:module`
