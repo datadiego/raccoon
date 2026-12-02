@@ -1,9 +1,14 @@
 import type { Context } from "hono";
-import { clearResolvers, getResolvers, saveResolvers } from "../models/db";
-import { parseSourceUrl, validateResolvers, ValidationError } from "../models/resolver";
+import { clearResolvers, getResolvers, getResolverStats, saveResolvers } from "../models/db";
+import {
+  countSourceAddresses,
+  parseSourceUrl,
+  validateResolvers,
+  ValidationError,
+} from "../models/resolver";
 
 export function list(c: Context) {
-  return c.json({ resolvers: getResolvers() });
+  return c.json({ resolvers: getResolvers(), stats: getResolverStats() });
 }
 
 export async function validate(c: Context) {
@@ -16,9 +21,18 @@ export async function validate(c: Context) {
 
   try {
     const sourceUrl = parseSourceUrl(body?.url);
-    const addresses = await validateResolvers(sourceUrl);
-    const count = saveResolvers(addresses, sourceUrl);
-    return c.json({ ok: true, count, resolvers: getResolvers() });
+    const [addresses, total] = await Promise.all([
+      validateResolvers(sourceUrl),
+      countSourceAddresses(sourceUrl),
+    ]);
+    const count = saveResolvers(addresses, sourceUrl, total);
+    return c.json({
+      ok: true,
+      count,
+      total,
+      resolvers: getResolvers(),
+      stats: getResolverStats(),
+    });
   } catch (error) {
     if (error instanceof ValidationError) {
       return c.json({ error: error.message }, 400);

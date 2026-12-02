@@ -43,7 +43,9 @@ Los servidores dns validos deben almacenarse en sqlite.
 
 ### Base de datos
 - La base vive en `data/raccoon.sqlite` (directorio ignorado por git).
-- Los resolvers se guardan con upsert por IP para no duplicarlos.
+- Los resolvers se guardan con upsert por IP para no duplicarlos. Cada validación reemplaza los
+  válidos de su `source_url` y guarda en `resolver_sources` el total de IPs de esa lista; así el
+  recuento `válidos/total` no se infla al revalidar.
 - `users` guarda usuarios con `password_hash` Argon2id; `sessions` guarda token, `user_id`,
   `created_at` y `expires_at`. `db/init.ts` crea el usuario `raccoon` / `raccoon` si falta,
   hasheando la contraseña con `Bun.password.hash` (nunca texto plano).
@@ -74,7 +76,15 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Las URLs de GitHub `/blob/` se convierten a `raw.githubusercontent.com` antes de usarlas.
 - Validar con `resolvalid -u <url> -o <archivo temporal> -to 5s`; aceptar IPv4 e IPv6;
   borrar el archivo temporal siempre.
-- La lista de servidores válidos muestra solo la IP; el botón de vaciar va encima de la lista.
+- La cabecera **Servidores válidos** muestra `válidos/total` (por ejemplo, `149/250`) leyendo
+  `stats` de `GET /api/resolvers`; si el total es desconocido solo muestra los válidos. La lista
+  completa muestra solo la IP, va dentro de un `<details>` cerrado por defecto y el botón de vaciar
+  queda encima. `countSourceAddresses()` cuenta las IPs de la lista de origen para el denominador.
+- `getResolverStats()` devuelve también `lastValidated` (ISO UTC) y `stale`. La antigüedad se
+  calcula con `MAX(validated_at)` de `resolver_sources` y `resolvers`, interpretando el
+  `CURRENT_TIMESTAMP` de SQLite como UTC; `stale` es `true` pasadas 24 h. `resolverWarning()` pinta
+  el aviso rojo discreto en `/resolvers` y `/scan` (con enlace a `/resolvers` en Scan). En
+  `/resolvers`, el script oculta el aviso al revalidar la lista.
 
 ### Scan
 - Los módulos se activan con checkbox; el input del target y el botón de Scan van arriba.

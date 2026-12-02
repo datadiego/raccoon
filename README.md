@@ -61,6 +61,12 @@ resolvalid -u <url> -o <archivo temporal> -to 5s
 ```
 
 Los resultados se guardan en la tabla `resolvers` de `data/raccoon.sqlite`.
+La cabecera **Servidores válidos** muestra el recuento en formato `válidos/total` (por ejemplo,
+`149/250`) y la lista completa queda dentro de **Lista completa**, un desplegable cerrado por
+defecto. El total es el número de IPs de las listas validadas; si no se puede contar, solo se
+muestra el número de válidos. Si la última validación tiene más de 24 h, `/resolvers` y `/scan`
+muestran un aviso rojo discreto con la fecha de esa validación; en `/scan` incluye un enlace para
+volver a validar la lista.
 El esquema vive en `db/schema.sql` y `db/init.ts` lo aplica al arrancar el servidor y
 crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 
@@ -86,8 +92,10 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
   devuelve un resumen de los pasos. Los módulos con sudo no tienen ruta de instalación y muestran
   sus comandos en `/configuración`.
 - `GET /resolvers`, `/scan`, `/resultados`, `/resultados/:id`, `/configuracion`: interfaz HTML.
-- `POST /api/resolvers/validate` con `{ "url": "..." }`: valida y guarda.
-- `GET /api/resolvers`: lista los resolvers guardados.
+- `POST /api/resolvers/validate` con `{ "url": "..." }`: valida y guarda; devuelve `count`
+  (válidos), `total` (IPs de la lista) y `stats`.
+- `GET /api/resolvers`: devuelve los resolvers guardados y `stats` con `valid`, `total`,
+  `lastValidated` (ISO UTC) y `stale`.
 - `DELETE /api/resolvers`: vacía la lista.
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
   crea el informe y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`,

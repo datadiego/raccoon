@@ -6,6 +6,7 @@ import {
   moduleTitles,
   modulesStatus,
 } from "../models/installer";
+import { getResolverStats, type ResolverStats } from "../models/db";
 import { missingBinaries } from "../models/scan";
 
 const styles = `
@@ -129,6 +130,15 @@ const styles = `
   }
   .status.ok { color: var(--accent); background: rgba(var(--accent-rgb), .09); border-color: rgba(var(--accent-rgb), .25); }
   .status.error { color: var(--red); background: rgba(251, 73, 52, .09); border-color: rgba(251, 73, 52, .28); }
+
+  .resolver-warning {
+    display: flex; align-items: flex-start; gap: 7px;
+    margin: 0 0 16px; padding: 9px 12px; border-radius: 9px;
+    font-size: 12px; line-height: 1.45; color: var(--red);
+    background: rgba(251, 73, 52, .09); border: 1px solid rgba(251, 73, 52, .3);
+  }
+  .resolver-warning[hidden] { display: none; }
+  .resolver-warning a { color: var(--red); font-weight: 600; }
 
   .btn-sm { padding: 4px 9px; font-size: 11px; }
   .btn.active { color: var(--accent); border-color: var(--accent-dark); background: rgba(var(--accent-rgb), .1); }
@@ -329,6 +339,27 @@ const styles = `
   .output.error { color: var(--red); border-color: rgba(251, 73, 52, .4); }
 
   .result-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .resolver-count {
+    margin-left: auto; padding: 2px 9px; border-radius: 999px;
+    font-family: 'DM Mono', monospace; font-size: 12px; font-weight: 600;
+    color: var(--accent); background: rgba(var(--accent-rgb), .1);
+    border: 1px solid rgba(var(--accent-rgb), .28);
+  }
+  .resolver-actions { margin: 0; }
+  .resolver-details { margin-top: 10px; }
+  .resolver-details > summary {
+    display: flex; align-items: center; gap: 7px; cursor: pointer;
+    font-size: 12px; color: var(--muted); list-style: none;
+  }
+  .resolver-details > summary::-webkit-details-marker { display: none; }
+  .resolver-details > summary::before {
+    content: "▸"; color: var(--accent); font-size: 10px;
+  }
+  .resolver-details[open] > summary::before { content: "▾"; }
+  .resolver-details > summary:hover { color: var(--text); }
+  .resolver-details .result-list {
+    margin-top: 10px; max-height: 360px; overflow: auto; padding-right: 4px;
+  }
   .result-item { border: 1px solid var(--border-soft); border-radius: 9px; background: var(--surface); }
   .result-item.highlight { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .14); }
   .result-item.running { opacity: .62; border-style: dashed; }
@@ -1107,15 +1138,35 @@ function layout(active: string, content: string): string {
 </html>`;
 }
 
+/** Aviso rojo discreto cuando la lista de resolvers lleva más de 24 h sin validarse. */
+function resolverWarning(stats: ResolverStats, withLink = false): string {
+  const when = stats.lastValidated
+    ? new Date(stats.lastValidated).toLocaleString("es-ES", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit",
+      })
+    : "";
+  const detail = when ? ` Última validación: ${when}.` : "";
+  const link = withLink ? ` <a href="/resolvers">Validar ahora</a>` : "";
+  return `<p id="resolver-warning" class="resolver-warning"${stats.stale ? "" : " hidden"} role="status"><span aria-hidden="true">⚠</span><span>La lista de resolvers lleva más de 24 h sin actualizarse.${detail}${link}</span></p>`;
+}
+
 function resolversScript(): string {
   return `
 <script>
   const form = document.getElementById("validate-form");
   const urlInput = document.getElementById("source-url");
   const status = document.getElementById("status");
+  const count = document.getElementById("resolver-count");
+  const warning = document.getElementById("resolver-warning");
   const list = document.getElementById("resolver-list");
 
-  function render(items) {
+  function render(items, stats) {
+    const valid = stats?.valid ?? items.length;
+    const total = stats?.total ?? 0;
+    count.textContent = total > 0 ? valid + "/" + total : String(valid);
+    if (warning) warning.hidden = !stats?.stale;
+
     list.replaceChildren();
     if (items.length === 0) {
       const empty = document.createElement("li");
@@ -1134,7 +1185,7 @@ function resolversScript(): string {
   async function refresh() {
     const response = await fetch("/api/resolvers");
     const data = await response.json();
-    render(data.resolvers);
+    render(data.resolvers, data.stats);
   }
 
   form.addEventListener("submit", async (event) => {
@@ -1152,7 +1203,9 @@ function resolversScript(): string {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Error al validar");
       status.className = "status ok";
-      status.textContent = data.count + " resolvers válidos guardados.";
+      status.textContent = data.total > 0
+        ? data.count + " de " + data.total + " resolvers válidos guardados."
+        : data.count + " resolvers válidos guardados.";
       await refresh();
     } catch (error) {
       status.className = "status error";
@@ -1174,9 +1227,11 @@ function resolversScript(): string {
 }
 
 export function resolversPage(): string {
+  const stats = getResolverStats();
   return layout(
     "resolvers",
     `<h1 class="page-title">Resolvers</h1>
+${resolverWarning(stats)}
 <section class="panel">
   <h2 class="panel-title">Validar lista</h2>
   <form id="validate-form" class="form-row">
@@ -1186,9 +1241,12 @@ export function resolversPage(): string {
   <p id="status" class="status"></p>
 </section>
 <section class="panel">
-  <h2 class="panel-title">Servidores válidos</h2>
-  <p><button id="clear" class="btn btn-ghost" type="button">Vaciar lista</button></p>
-  <ul id="resolver-list" class="result-list"></ul>
+  <h2 class="panel-title">Servidores válidos <span id="resolver-count" class="resolver-count">0</span></h2>
+  <p class="resolver-actions"><button id="clear" class="btn btn-ghost" type="button">Vaciar lista</button></p>
+  <details class="resolver-details">
+    <summary>Lista completa</summary>
+    <ul id="resolver-list" class="result-list"></ul>
+  </details>
 </section>
 ${resolversScript()}`
   );
@@ -1865,6 +1923,7 @@ function scanScript(): string {
 }
 
 export async function scanPage(): Promise<string> {
+  const stats = getResolverStats();
   const moduleCheckbox = async (
     module: string,
     title: string,
@@ -1884,6 +1943,7 @@ export async function scanPage(): Promise<string> {
   return layout(
     "scan",
     `<h1 class="page-title">Scan</h1>
+${resolverWarning(stats, true)}
 <section class="panel">
   <h2 class="panel-title">Objetivo</h2>
   <form id="scan-form" class="form-row">

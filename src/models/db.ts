@@ -26,12 +26,55 @@ const selectResolvers = db.prepare(
 );
 
 const deleteResolvers = db.prepare("DELETE FROM resolvers");
+const deleteResolversBySource = db.prepare("DELETE FROM resolvers WHERE source_url = ?");
+const countResolvers = db.prepare("SELECT COUNT(*) AS count FROM resolvers");
+const deleteResolverSources = db.prepare("DELETE FROM resolver_sources");
+const upsertResolverSource = db.prepare(`
+  INSERT INTO resolver_sources (source_url, total, validated_at)
+  VALUES (?, ?, CURRENT_TIMESTAMP)
+  ON CONFLICT(source_url) DO UPDATE SET
+    total = excluded.total,
+    validated_at = CURRENT_TIMESTAMP
+`);
+const sumResolverTotal = db.prepare(
+  "SELECT COALESCE(SUM(total), 0) AS total FROM resolver_sources"
+);
+const selectLastResolverValidation = db.prepare(`
+  SELECT MAX(validated_at) AS last FROM (
+    SELECT validated_at FROM resolver_sources
+    UNION ALL
+    SELECT validated_at FROM resolvers
+  )
+`);
+const RESOLVER_STALE_MS = 24 * 60 * 60 * 1000;
 
-export function saveResolvers(addresses: string[], sourceUrl: string): number {
+export type ResolverStats = {
+  valid: number;
+  total: number;
+  lastValidated: string | null;
+  stale: boolean;
+};
+
+/** CURRENT_TIMESTAMP de SQLite es UTC sin zona; devolverlo en ISO con Z. */
+function sqliteTimestampToIso(value: string | null): string | null {
+  if (!value) return null;
+  const ms = Date.parse(value.includes("T") ? value : value.replace(" ", "T") + "Z");
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+}
+
+/** Guarda los válidos de una fuente y el total de IPs que contenía su lista. */
+export function saveResolvers(
+  addresses: string[],
+  sourceUrl: string,
+  total = addresses.length
+): number {
   const transaction = db.transaction(() => {
+    // Cada validación reemplaza los válidos de esa fuente, sin tocar otras listas.
+    deleteResolversBySource.run(sourceUrl);
     for (const address of addresses) {
       upsertResolver.run(address, sourceUrl);
     }
+    upsertResolverSource.run(sourceUrl, total);
   });
   transaction();
   return addresses.length;
@@ -41,8 +84,23 @@ export function getResolvers(): Resolver[] {
   return selectResolvers.all() as Resolver[];
 }
 
+/** Válidos guardados, total de IPs y antigüedad de la última validación. */
+export function getResolverStats(): ResolverStats {
+  const valid = (countResolvers.get() as { count: number }).count;
+  const total = (sumResolverTotal.get() as { total: number }).total;
+  const last = (selectLastResolverValidation.get() as { last: string | null }).last;
+  const lastValidated = sqliteTimestampToIso(last);
+  const stale = lastValidated
+    ? Date.now() - Date.parse(lastValidated) > RESOLVER_STALE_MS
+    : false;
+  return { valid, total, lastValidated, stale };
+}
+
 export function clearResolvers(): void {
-  deleteResolvers.run();
+  db.transaction(() => {
+    deleteResolvers.run();
+    deleteResolverSources.run();
+  })();
 }
 
 export type User = {

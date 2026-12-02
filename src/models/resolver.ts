@@ -42,6 +42,18 @@ function extractAddresses(output: string): string[] {
   return [...addresses];
 }
 
+/** Cuenta las direcciones IP de la lista de origen (denominador de válidos). */
+export async function countSourceAddresses(sourceUrl: string): Promise<number> {
+  try {
+    const response = await fetch(sourceUrl);
+    if (!response.ok) return 0;
+    return extractAddresses(await response.text()).length;
+  } catch {
+    // Si no se puede descargar, la validación sigue y el total queda desconocido.
+    return 0;
+  }
+}
+
 /** Ejecuta resolvalid y devuelve los servidores DNS que ha validado. */
 export async function validateResolvers(sourceUrl: string): Promise<string[]> {
   const outputPath = `${Bun.env.TMPDIR ?? "/tmp"}/raccoon-resolvers-${crypto.randomUUID()}.txt`;
