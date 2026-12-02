@@ -584,16 +584,13 @@ export async function runAsn(target: string): Promise<string[]> {
   return results;
 }
 
-/**
- * Obtiene los rangos IPv4 de los ASN del target (RADB) y de sus IPs (RIPE).
- * Si el módulo ASN ya se ejecutó en el mismo lanzamiento, reutiliza sus hallazgos.
- */
-export async function runIpRanges(target: string, groupId?: string): Promise<string[]> {
+/** IPs del target y sus ASN; reutiliza los ASN del grupo si ya se ejecutaron. */
+async function targetAsns(
+  target: string,
+  groupId?: string
+): Promise<{ ips: string[]; asns: string[] }> {
   const ips = await resolveIps(target);
-  if (!ips.length) {
-    await saveOutput("ipranges", []);
-    return [];
-  }
+  if (!ips.length) return { ips, asns: [] };
 
   let asns = groupId ? asnValues(getResultsByGroupType(groupId, "asn")) : [];
   if (!asns.length) {
@@ -601,22 +598,39 @@ export async function runIpRanges(target: string, groupId?: string): Promise<str
     if (!whois.outputs.length && whois.failure) throw whois.failure;
     asns = asnValues(whois.outputs);
   }
+  return { ips, asns };
+}
 
-  const [radb, ripe] = await Promise.all([
-    waitAll(asns.map((asn) =>
-      whoisOutput(["whois", "-h", "whois.radb.net", "--", `-i origin ${asn}`])
-    )),
-    waitAll(ips.map((ip) => whoisOutput(["whois", "-b", ip]))),
-  ]);
-
-  const results = [...new Set([
-    ...ipv4Ranges(radb.outputs),
-    ...ipv4Ranges(ripe.outputs),
-  ])];
-
-  if (!results.length && (radb.failure || ripe.failure)) {
-    throw radb.failure ?? ripe.failure;
+/** Rangos IPv4 que RADB registra para el origen de cada ASN del target. */
+export async function runRadbRanges(target: string, groupId?: string): Promise<string[]> {
+  const { ips, asns } = await targetAsns(target, groupId);
+  if (!ips.length || !asns.length) {
+    await saveOutput("radb", []);
+    return [];
   }
+
+  const radb = await waitAll(asns.map((asn) =>
+    whoisOutput(["whois", "-h", "whois.radb.net", "--", `-i origin ${asn}`])
+  ));
+
+  const results = [...new Set(ipv4Ranges(radb.outputs))];
+  if (!results.length && radb.failure) throw radb.failure;
+
+  await saveOutput("radb", results);
+  return results;
+}
+
+/** Rangos IPv4 que devuelve `whois -b` para cada IP del target. */
+export async function runIpRanges(target: string): Promise<string[]> {
+  const ips = await resolveIps(target);
+  if (!ips.length) {
+    await saveOutput("ipranges", []);
+    return [];
+  }
+
+  const whois = await waitAll(ips.map((ip) => whoisOutput(["whois", "-b", ip])));
+  const results = [...new Set(ipv4Ranges(whois.outputs))];
+  if (!results.length && whois.failure) throw whois.failure;
 
   await saveOutput("ipranges", results);
   return results;
@@ -1164,6 +1178,7 @@ export const scanModules: Record<string, ScanModule> = {
   dig: { resultType: "domain", run: runDig },
   digip: { resultType: "ip", run: runDigIp },
   asn: { resultType: "asn", run: runAsn },
+  radb: { resultType: "iprange", run: runRadbRanges },
   ipranges: { resultType: "iprange", run: runIpRanges },
   whois: { resultType: "domain", run: runWhois },
   cero: { resultType: "domain", run: runCero },
@@ -1193,7 +1208,7 @@ export const lastModules = new Set(["gowitness"]);
 
 /** Módulos de DNS + IP; se ejecutan antes que el resto del reconocimiento horizontal. */
 export const dnsIpModules = [
-  "dig", "whois", "digip", "reversewhois", "ripe", "asn", "ipranges",
+  "dig", "whois", "digip", "reversewhois", "ripe", "asn", "radb", "ipranges",
 ] as const;
 const dnsIpSet = new Set<string>(dnsIpModules);
 
@@ -1227,6 +1242,7 @@ export const moduleBinaries: Record<string, string[]> = {
   dig: ["dig"],
   digip: ["dig"],
   asn: ["dig", "whois"],
+  radb: ["dig", "whois"],
   ipranges: ["dig", "whois"],
   whois: ["whois"],
   cero: ["cero"],

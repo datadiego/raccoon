@@ -230,7 +230,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   `[-] <subdominio>`; el módulo filtra esas líneas, quita el prefijo `*.`, deduplica y guarda
   en `data/ctfr-output.txt`. Consulta solo crt.sh, sin wordlist ni fuerza bruta.
 - En `/scan`, los módulos de **DNS + IP** (`dig`, `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN` y
-  `Rangos IP`) se ejecutan primero, en ese orden, antes del resto del reconocimiento horizontal.
+  `Rangos RADB`, `Rangos WHOIS`) se ejecutan primero, en ese orden, antes del resto del reconocimiento
+  horizontal.
   `alterx` se reordena al final del horizontal aunque esté marcado antes que otros, para que parta
   de todos los subdominios disponibles, y `nmap` va después de todo el horizontal, antes de las
   capturas. El frontend (`executionOrder()`) y el backend (`orderModules()` en
@@ -346,13 +347,15 @@ Los servidores dns validos deben almacenarse en sqlite.
   con `replaceChildren`/`textContent`, sin inyectar HTML. La vista sigue recargando cada 1,5 s
   mientras `report.status === "running"`.
 - Los módulos se agrupan en seis secciones en `/scan` (Subdominios, Dominios, DNS + IP con `dig`,
-  `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN` y `Rangos IP`, Crawlers con `katana` y `gau`,
+  `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN`, `Rangos RADB` y `Rangos WHOIS`, Crawlers con `katana`
+  y `gau`,
   Integral con `reconftw` y Screenshots con `gowitness`),
   cada una con un botón **Seleccionar todos** junto a su título, salvo **Puertos y servicios**, que
   solo contiene Nmap y por eso no lo lleva; el botón global se llama
   **Escaneo completo**. Las secciones se envuelven en tres
   `<details class="module-category" open>`: **Reconocimiento horizontal** contiene Subdominios,
-  Dominios, DNS + IP (`dig`, `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN` y `Rangos IP`),
+  Dominios, DNS + IP (`dig`, `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN`, `Rangos RADB` y
+  `Rangos WHOIS`),
   Crawlers e Integral; **Reconocimiento vertical** contiene la tarjeta **Puertos y servicios** con
   Nmap y sus opciones; y **Extras**
   contiene Screenshots, que se ejecuta al final de todo. Todos arrancan abiertos y el chevron se dibuja con
@@ -387,9 +390,10 @@ Los servidores dns validos deben almacenarse en sqlite.
   `lento` → `--speed-slow` (#fabd2f), `extremadamente lento` → `--speed-very-slow` (#fb4934)
   y `varía dependiendo del sitio` → `--speed-varies` (#83a598).
 - Clasificación: `cero`, `analyticsrelationships`, `subfinder`, `assetfinder`, `dig` e `IP`
-  rápidos (fuentes pasivas o consultas breves), `shuffledns`, `ctfr`, `ASN` y `Rangos IP` normales
-  (fuerza bruta DNS sobre una wordlist pequeña, consulta a crt.sh, una consulta whois por IP y
-  consultas adicionales a RADB/RIPE), `Sublist3r` lento (varios motores con esperas),
+  rápidos (fuentes pasivas o consultas breves), `shuffledns`, `ctfr`, `ASN`, `Rangos RADB` y
+  `Rangos WHOIS` normales (fuerza bruta DNS sobre una wordlist pequeña, consulta a crt.sh, una
+  consulta whois por IP y consultas adicionales a RADB y al registro de cada IP), `Sublist3r` lento
+  (varios motores con esperas),
   `katana` extremadamente lento (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya
   en cada proveedor, `reconftw` extremadamente lento (framework completo) y `gowitness`
   extremadamente lento (capturas full-page de todos los hosts del lanzamiento);
@@ -420,7 +424,7 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `capture()` separa la ejecución de `execute()` y de `whoisOutput()`: whois puede terminar con
   código distinto de 0 tras cerrar la conexión (`fgets: Conexión reinicializada por la máquina
   remota`) aunque stdout ya tenga el registro. `whoisOutput()` acepta esa salida y solo lanza
-  error si stdout está vacío; lo usan `whois`, `asn` e `ipranges`. Así el informe muestra los
+  error si stdout está vacío; lo usan `whois`, `asn`, `radb` e `ipranges`. Así el informe muestra los
   resultados en lugar de marcar el módulo como fallido por un aviso del cliente.
 - `asn` (etiqueta **ASN**, en **DNS + IP** dentro del reconocimiento horizontal) reutiliza
   `resolveIps()` —el helper de `digip`— para obtener las IPs del objetivo, ejecuta
@@ -432,16 +436,20 @@ Los servidores dns validos deben almacenarse en sqlite.
   y no está
   en `moduleOrder` porque no se instala por separado. Si no hay IPs devuelve una lista vacía; si
   todas las consultas whois fallan, propaga el primer error.
-- `ipranges` (etiqueta **Rangos IP**, en **DNS + IP** dentro del reconocimiento horizontal) obtiene las
-  IPs con `resolveIps()` y los ASN con `getResultsByGroupType(groupId, "asn")` si el módulo ASN ya
-  se ejecutó en ese lanzamiento; si no hay ASN guardados, ejecuta `whois <ip>` y los extrae con
-  `asnValues()`. Después lanza `whois -h whois.radb.net -- "-i origin AS<ASN>"` por cada ASN y
-  `whois -b <ip>` por cada IP. `ipv4Ranges()` valida y deduplica los CIDR IPv4 de ambas fuentes. Declara
-  `resultType: "iprange"`, su sección propia es **Rangos IP** y guarda en
-  `data/ipranges-output.txt`. Usa `moduleBinaries.ipranges = ["dig", "whois"]` y no está en
-  `moduleOrder` porque no se instala por separado. No depende de ASN: es autónomo y solo reutiliza
-  los ASN del grupo como optimización. `waitAll()` tolera fallos parciales de whois y solo propaga
-  un error si ninguna consulta devuelve datos.
+- Los rangos IPv4 se extraen con dos módulos separados porque usan métodos distintos:
+  `radb` (etiqueta **Rangos RADB**) y `ipranges` (etiqueta **Rangos WHOIS**), ambos en **DNS + IP**.
+- `radb` resuelve las IPs con `resolveIps()`, toma los ASN del grupo con
+  `getResultsByGroupType(groupId, "asn")` si el módulo ASN ya se ejecutó y, si no hay, los extrae
+  con `whois <ip>` y `asnValues()` mediante `targetAsns()`. Después lanza
+  `whois -h whois.radb.net -- "-i origin AS<ASN>"` por cada ASN, valida y deduplica los CIDR con
+  `ipv4Ranges()` y guarda en `data/radb-output.txt`. Declara `resultType: "iprange"` (comparte la
+  sección **Rangos IP**) y `moduleBinaries.radb = ["dig", "whois"]`. Reutiliza los ASN del grupo
+  como optimización, pero no depende de marcar ASN.
+- `ipranges` resuelve las IPs con `resolveIps()`, ejecuta `whois -b <ip>` por cada una, valida y
+  deduplica los CIDR con `ipv4Ranges()` y guarda en `data/ipranges-output.txt`. Declara también
+  `resultType: "iprange"` y `moduleBinaries.ipranges = ["dig", "whois"]`. Ninguno está en
+  `moduleOrder` porque no se instalan por separado. `waitAll()` tolera fallos parciales de whois y
+  cada módulo solo propaga un error si ninguna de sus consultas devuelve datos.
 - La instalación ya no depende de un script que instala todo: `src/models/installer.ts` define
   recetas por herramienta (`installSteps`) con comandos fijos ejecutados con `Bun.spawn` sin shell.
   `POST /api/install/:module` valida el nombre contra esa whitelist y devuelve un resumen de los

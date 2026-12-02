@@ -92,7 +92,8 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
   crea el informe y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`,
   `Sublist3r`, `Reverse WHOIS`, `RIPE`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`,
-  `dig`, `whois`, `katana`, `gau`, `reconftw`, `nmap`, `burningbase` y `gowitness` (siempre el último)); responde
+  `dig`, `whois`, `Rangos RADB`, `Rangos WHOIS`, `katana`, `gau`, `reconftw`, `nmap`, `burningbase` y
+  `gowitness` (siempre el último)); responde
   enseguida con `{ "groupId", "target", "modules" }`. El objeto `options.nmap` es opcional y se
   valida con la misma allowlist del formulario; las capturas se activan marcando el módulo
   `gowitness`, que ya está en su propia sección **Extras**.
@@ -115,7 +116,7 @@ módulos disponibles aparecen marcados por defecto; los que faltan se muestran e
 pueden marcar (el tooltip indica qué binario o ruta falta). La comprobación cubre tanto binarios
 del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`. Los grupos se organizan en tres
 bloques colapsables, abiertos por defecto: **Reconocimiento horizontal** (Subdominios, Dominios,
-DNS + IP con `dig`/`whois`/`IP`/`Reverse WHOIS`/`RIPE`/`ASN`/`Rangos IP`, Crawlers e Integral), **Reconocimiento vertical**
+DNS + IP con `dig`/`whois`/`IP`/`Reverse WHOIS`/`RIPE`/`ASN`/`Rangos RADB`/`Rangos WHOIS`, Crawlers e Integral), **Reconocimiento vertical**
 (la tarjeta **Puertos y servicios** con Nmap; al tener un solo módulo, no lleva botón
 **Seleccionar todos**) y **Extras** (Firebase con burningbase y Screenshots con gowitness, al final
 de todo). Dentro de la tarjeta de nmap,
@@ -159,8 +160,8 @@ derecha, cruza por el hueco entre filas y entra por la izquierda. Así se aprove
 vertical y el esquema se ve completo sin scroll horizontal (de 4 a 1 columnas según el ancho
 disponible). Durante un lanzamiento el nodo
 activo se resalta y su conector se anima; los ya terminados se marcan en verde. Los módulos de
-**DNS + IP** (`dig`, `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN` y `Rangos IP`) se ejecutan
-primero, antes de Subdominios, Dominios, Crawlers e Integral. `alterx + dnsx` va al final del
+**DNS + IP** (`dig`, `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN`, `Rangos RADB` y `Rangos WHOIS`)
+se ejecutan primero, antes de Subdominios, Dominios, Crawlers e Integral. `alterx + dnsx` va al final del
 reconocimiento horizontal porque parte de los subdominios encontrados por los demás módulos; y
 `nmap` va después de todo el horizontal, antes de `gowitness`, tanto en el esquema como en la cola
 real enviada a `/api/scan`.
@@ -262,19 +263,31 @@ De toda la salida extrae únicamente el identificador del sistema autónomo (`AS
 dígitos), lo deduplica y lo muestra limpio en la sección **ASN** del informe, sin prefijos como
 `origin:`; se guarda en `data/asn-output.txt`.
 
-El módulo `ipranges` (etiqueta **Rangos IP**, también en **DNS + IP**) obtiene los rangos IPv4 de los
-ASN del objetivo y de sus direcciones IP:
+Los rangos IPv4 se obtienen con dos métodos separados, cada uno con su propio módulo en
+**DNS + IP**:
+
+- `radb` (etiqueta **Rangos RADB**) consulta RADB por el origen de cada ASN:
 
 ```sh
 whois -h whois.radb.net -- '-i origin AS<ASN>'
+```
+
+  Extrae los rangos en formato CIDR que RADB registra para ese ASN y los guarda en
+  `data/radb-output.txt`. No depende de marcar **ASN**: si ese módulo ya se ejecutó en el mismo
+  lanzamiento reutiliza sus ASN; si no, obtiene el ASN de las IPs con `whois`.
+
+- `ipranges` (etiqueta **Rangos WHOIS**) consulta el registro de cada IP:
+
+```sh
 whois -b <ip>
 ```
 
-Del primer comando extrae los rangos en formato CIDR que devuelve RADB para el origen de cada ASN;
-del segundo recoge también los rangos que devuelve RIPE para cada IP. Los resultados se validan,
-se deduplican, se muestran en la sección **Rangos IP** y se guardan en `data/ipranges-output.txt`.
-No depende de marcar **ASN**: si ese módulo ya se ejecutó en el mismo lanzamiento reutiliza sus
-ASN para evitar consultas `whois` duplicadas; si no, los calcula por su cuenta.
+  Extrae los rangos IPv4 en CIDR que devuelve el registro de la IP y los guarda en
+  `data/ipranges-output.txt`.
+
+Ambos validan y deduplican los CIDR, comparten el tipo de resultado `iprange` y aparecen juntos en
+la sección **Rangos IP** del informe; al pasar el ratón por cada rango se indica si procede de
+**Rangos RADB** o de **Rangos WHOIS**.
 
 El módulo `cero` ejecuta:
 

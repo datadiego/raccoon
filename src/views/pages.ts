@@ -951,7 +951,8 @@ function layout(active: string, content: string): string {
 
       const sourceLabels = {
         digip: "IP", reversewhois: "Reverse WHOIS", ripe: "RIPE", asn: "ASN",
-        ipranges: "Rangos IP", sublist3r: "Sublist3r", crtsh: "crt.sh + httpx",
+        radb: "Rangos RADB", ipranges: "Rangos WHOIS", sublist3r: "Sublist3r",
+        crtsh: "crt.sh + httpx",
         reconftw: "ReconFTW",
       };
 
@@ -1236,7 +1237,8 @@ function scanScript(): string {
     dig: { label: "dig", subtitle: "registros DNS", kind: "dns" },
     digip: { label: "IP", subtitle: "direcciones IP", kind: "ip" },
     asn: { label: "ASN", subtitle: "sistema autónomo", kind: "whois" },
-    ipranges: { label: "Rangos IP", subtitle: "CIDR de los ASN", kind: "ip" },
+    radb: { label: "Rangos RADB", subtitle: "CIDR por ASN", kind: "ip" },
+    ipranges: { label: "Rangos WHOIS", subtitle: "CIDR por IP", kind: "ip" },
     whois: { label: "whois", subtitle: "datos de registro", kind: "whois" },
     cero: { label: "cero", subtitle: "certificados TLS", kind: "domain" },
     katana: { label: "katana", subtitle: "crawl + URLs", kind: "crawler" },
@@ -1335,7 +1337,7 @@ function scanScript(): string {
     const nmapSet = new Set(["nmap"]);
     const extras = new Set(["burningbase"]);
     const last = new Set(["gowitness"]);
-    const dnsIp = ["dig", "whois", "digip", "reversewhois", "ripe", "asn", "ipranges"];
+    const dnsIp = ["dig", "whois", "digip", "reversewhois", "ripe", "asn", "radb", "ipranges"];
     const dnsIpSet = new Set(dnsIp);
     const horizontal = selected.filter(
       (module) => !vertical.has(module) && !nmapSet.has(module)
@@ -1927,7 +1929,8 @@ export async function scanPage(): Promise<string> {
         ${await moduleCheckbox("reversewhois", "Reverse WHOIS", "Genera el enlace de Reverse WHOIS de ViewDNS con el nombre principal del objetivo, sin www, subdominios ni TLD (https://viewdns.info/reversewhois/). No consulta la web: muestra el enlace como ViewDNS en su propia sección para abrir y ver otros dominios registrados con los mismos datos.", "rápido")}
         ${await moduleCheckbox("ripe", "RIPE", "Genera la consulta de la base de datos de RIPE (https://apps.db.ripe.net) con el nombre principal del objetivo, sin www, subdominios ni TLD. No consulta la web: muestra el enlace como ripe.net en su propia sección para abrir y revisar los objetos registrados.", "rápido")}
         ${await moduleCheckbox("asn", "ASN", "Obtiene las IPs del objetivo con dig +short, consulta el whois de cada una y extrae las líneas con número de sistema autónomo (AS).", "normal")}
-        ${await moduleCheckbox("ipranges", "Rangos IP", "Obtiene el ASN de las IPs, consulta RADB con -i origin y extrae los rangos IPv4 en CIDR; también recoge los rangos que devuelve whois -b de cada IP.", "normal")}
+        ${await moduleCheckbox("radb", "Rangos RADB", "Obtiene el ASN de las IPs y consulta RADB con -i origin para extraer los rangos IPv4 en CIDR que registra el origen de cada ASN.", "normal")}
+        ${await moduleCheckbox("ipranges", "Rangos WHOIS", "Consulta whois -b de cada IP del objetivo y extrae los rangos IPv4 en CIDR que devuelve su registro.", "normal")}
       </div>
       <div class="module-group" data-module-section>
         <div class="module-group-head">
