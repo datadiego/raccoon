@@ -1,5 +1,11 @@
 import type { ResultType } from "./classify";
 import { getHostsByGroup, getResolvers, getSubdomains } from "./db";
+import {
+  buildNmapArgs,
+  nmapCommandLine,
+  parseNmapOptions,
+  parseNmapXml,
+} from "./nmap";
 
 const home = Bun.env.HOME ?? "";
 const wordlistPath = `${import.meta.dir}/../../wordlist.txt`;
@@ -41,11 +47,14 @@ export function parseTarget(input: unknown): string {
   }
 
   const target = input.trim().toLowerCase();
+  // Igual que nmap-atlas: admite hosts, IP, CIDR, rangos y listas separadas por comas.
   if (
-    !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(target) ||
-    target.includes("..")
+    target.length > 500 ||
+    target.startsWith("-") ||
+    !/^[a-z0-9._:/,\[\]\-\s]+$/.test(target) ||
+    /[\n\r;|&$`><(){}!]/.test(target)
   ) {
-    throw new ScanError("El dominio objetivo no es válido.");
+    throw new ScanError("El objetivo no es válido.");
   }
 
   return target;
@@ -105,6 +114,90 @@ async function execute(
   }
 
   return stdout;
+}
+
+/**
+ * Nmap necesita conservar el XML aunque el proceso termine con error o por timeout:
+ * el parser muestra los hosts terminados y avisa de que el XML está incompleto.
+ */
+async function runNmapProcess(
+  args: string[],
+  timeoutMs: number | ""
+): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+  let process;
+  try {
+    process = Bun.spawn({
+      cmd: ["nmap", ...args],
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...Bun.env, PATH: toolPath() },
+    });
+  } catch {
+    throw new Error("No se encontró el binario nmap.");
+  }
+
+  const timer = timeoutMs
+    ? setTimeout(() => {
+        try { process.kill(); } catch { /* ya terminó */ }
+      }, timeoutMs)
+    : null;
+
+  try {
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(process.stdout).text(),
+      new Response(process.stderr).text(),
+      process.exited,
+    ]);
+    return { stdout, stderr, exitCode };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** Ejecuta Nmap y guarda el informe como líneas JSON (summary, host y raw). */
+export async function runNmap(
+  target: string,
+  _groupId?: string,
+  rawOptions?: unknown
+): Promise<string[]> {
+  const options = parseNmapOptions(rawOptions);
+  const tempDir = `${Bun.env.TMPDIR ?? "/tmp"}/raccoon-nmap-${crypto.randomUUID()}`;
+  const normalPath = `${tempDir}/nmap.nmap`;
+  Bun.spawnSync({ cmd: ["mkdir", "-p", tempDir], stdout: "ignore", stderr: "ignore" });
+
+  try {
+    const args = buildNmapArgs(options, target);
+    // -oN se escribe en un temporal; la vista previa del formulario no lo muestra.
+    args.splice(args.lastIndexOf(target), 0, "-oN", normalPath);
+
+    const command = nmapCommandLine(options, target);
+    const { stdout, stderr, exitCode } = await runNmapProcess(args, options.timeoutMs);
+    if (!stdout.includes("<nmaprun")) {
+      const detail = (stderr.trim() || stdout.trim() || "sin detalles")
+        .split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join(" · ");
+      throw new Error(`nmap falló (código ${exitCode}): ${detail}`);
+    }
+
+    const data = parseNmapXml(stdout, command);
+    if (exitCode !== 0) {
+      const detail = stderr.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join(" · ");
+      data.warnings.push(
+        `nmap terminó con el código ${exitCode}${detail ? ": " + detail : ""}.`
+      );
+    }
+
+    const normal = await Bun.file(normalPath).exists() ? await Bun.file(normalPath).text() : "";
+    const lines = [
+      JSON.stringify({ kind: "summary", ...data }),
+      ...data.hosts.map((host) => JSON.stringify({ kind: "host", host })),
+      JSON.stringify({ kind: "raw", text: normal }),
+    ];
+    await saveOutput("nmap", lines);
+    return lines;
+  } finally {
+    Bun.spawnSync({ cmd: ["rm", "-rf", tempDir], stdout: "ignore", stderr: "ignore" });
+  }
 }
 
 async function saveOutput(module: string, results: string[]): Promise<void> {
@@ -675,11 +768,16 @@ export async function runCtfr(target: string): Promise<string[]> {
   return unique;
 }
 
+/** Opciones que el formulario envía a cada módulo; cada módulo las valida. */
+export type ModuleOptions = unknown;
+
+export type ScanModule = {
+  resultType: ResultType;
+  run: (target: string, groupId?: string, options?: ModuleOptions) => Promise<string[]>;
+};
+
 /** Módulos disponibles y tipo de resultado que produce cada uno. */
-export const scanModules: Record<
-  string,
-  { resultType: ResultType; run: (target: string, groupId?: string) => Promise<string[]> }
-> = {
+export const scanModules: Record<string, ScanModule> = {
   shuffledns: { resultType: "subdomain", run: runShuffleDns },
   subfinder: { resultType: "subdomain", run: runSubfinder },
   assetfinder: { resultType: "subdomain", run: runAssetfinder },
@@ -694,6 +792,7 @@ export const scanModules: Record<
   gau: { resultType: "url", run: runGau },
   // ReconFTW produce sobre todo subdominios, pero también URLs; saveScan clasifica cada hallazgo.
   reconftw: { resultType: "subdomain", run: runReconFtw },
+  nmap: { resultType: "nmap", run: runNmap },
   gowitness: { resultType: "screenshot", run: runGowitness },
   alterx: { resultType: "subdomain", run: runAlterx },
   crtsh: { resultType: "subdomain", run: runCrtSh },
@@ -703,18 +802,24 @@ export const scanModules: Record<
 /** Módulos de reconocimiento vertical; se ejecutan después del horizontal. */
 export const verticalModules = new Set(["dig", "whois"]);
 
+/** Nmap se ejecuta después del reconocimiento vertical y antes de las capturas. */
+export const nmapModules = new Set(["nmap"]);
+
 /** Módulos que necesitan todos los hallazgos previos; van al final de la cola. */
 export const lastModules = new Set(["gowitness"]);
 
-/** Ordena la cola: horizontal, alterx, vertical y, por último, gowitness. */
+/** Ordena la cola: horizontal, alterx, vertical, nmap y, por último, gowitness. */
 export function orderModules(modules: string[]): string[] {
   const horizontal = modules.filter(
-    (module) => !verticalModules.has(module) && !lastModules.has(module)
+    (module) => !verticalModules.has(module)
+      && !nmapModules.has(module)
+      && !lastModules.has(module)
   );
   return [
     ...horizontal.filter((module) => module !== "alterx"),
     ...horizontal.filter((module) => module === "alterx"),
     ...modules.filter((module) => verticalModules.has(module)),
+    ...modules.filter((module) => nmapModules.has(module)),
     ...modules.filter((module) => lastModules.has(module)),
   ];
 }
@@ -732,6 +837,7 @@ export const moduleBinaries: Record<string, string[]> = {
   katana: ["katana", "unfurl"],
   gau: ["gau"],
   reconftw: ["~/reconftw/reconftw.sh"],
+  nmap: ["nmap"],
   gowitness: ["gowitness"],
   alterx: ["alterx", "dnsx"],
   crtsh: ["crt.sh", "httpx"],

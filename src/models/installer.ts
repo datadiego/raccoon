@@ -38,6 +38,7 @@ export const moduleOrder = [
   "cero",
   "dig",
   "whois",
+  "nmap",
   "katana",
   "gau",
   "gowitness",
@@ -57,6 +58,7 @@ export const moduleTitles: Record<string, string> = {
   cero: "cero",
   dig: "dig",
   whois: "whois",
+  nmap: "nmap",
   katana: "katana",
   gau: "gau",
   gowitness: "gowitness",
@@ -184,6 +186,11 @@ const manualSteps: Record<string, { apt: string[]; arch: string[]; dnf: string[]
     apt: ["sudo apt-get install -y whois"],
     arch: ["sudo pacman -S --needed whois"],
     dnf: ["sudo dnf install -y whois"],
+  },
+  nmap: {
+    apt: ["sudo apt-get update", "sudo apt-get install -y nmap"],
+    arch: ["sudo pacman -S --needed nmap"],
+    dnf: ["sudo dnf install -y nmap"],
   },
   reconftw: {
     apt: [

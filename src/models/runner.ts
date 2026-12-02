@@ -1,5 +1,5 @@
 import { completeRun, createRun, markRunModule, saveScan } from "./db";
-import { scanModules } from "./scan";
+import { scanModules, type ModuleOptions } from "./scan";
 
 const active = new Set<string>();
 const cancelled = new Set<string>();
@@ -17,7 +17,12 @@ export function cancelAllRuns(): void {
  * Crea el informe y lanza los módulos sin bloquear la petición. El estado queda en
  * `scan_runs` para que /resultados pueda mostrarlo como «En curso» mientras avanza.
  */
-export function startScan(id: string, target: string, modules: string[]): void {
+export function startScan(
+  id: string,
+  target: string,
+  modules: string[],
+  options: Record<string, ModuleOptions> = {}
+): void {
   createRun(id, target, modules);
   active.add(id);
   cancelled.delete(id);
@@ -37,7 +42,7 @@ export function startScan(id: string, target: string, modules: string[]): void {
 
         // Un módulo que falla se anota y se guarda, pero no impide continuar la cola.
         try {
-          const findings = await definition.run(target, id);
+          const findings = await definition.run(target, id, options[module]);
           if (cancelled.has(id)) return;
           saveScan(
             target,

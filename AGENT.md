@@ -98,8 +98,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
   `dig` → `domain`, `whois` → `domain`, `katana` → `domain` (y además URLs del crawl),
-  `gau` → `url`, `reconftw` → `subdomain` (y además URLs) y `gowitness` → `screenshot`
-  (`saveScan` clasifica cada hallazgo salvo los tipos fijos).
+  `gau` → `url`, `reconftw` → `subdomain` (y además URLs), `nmap` → `nmap` y `gowitness` →
+  `screenshot` (`saveScan` clasifica cada hallazgo salvo los tipos fijos, que ahora incluyen
+  `nmap`).
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
@@ -145,6 +146,32 @@ Los servidores dns validos deben almacenarse en sqlite.
   `object-fit: cover` y `object-position: top center` (130 px en móvil): las capturas muy altas se
   cortan en lugar de estirar su tarjeta y desajustar la fila. El `src` lleva `?v=<Date.now()>` para
   evitar que el navegador reutilice una carga fallida cacheada.
+- `nmap` es un módulo nuevo con `ResultType` propio. `src/models/nmap.ts` concentra los perfiles
+  exactos de nmap-atlas (`quick` = `-F --open`, `hosts` = `-sn -n --max-retries=1`,
+  `deep` = `-sn -PR -PE -PP -PM -PS80,443,5223 -PA80,443 -PU5353,1900 -n --max-retries=2`,
+  `service` = `-sV -sC --open`, `full` = `-sV -sC -O -p-`, `custom` = []), defaults
+  (`service`, `-T4`, sin puertos), allowlist de banderas, `parseNmapOptions()`,
+  `buildNmapArgs()`, `nmapCommandLine()` y un parser propio de XML sin dependencias nuevas.
+  `parseTarget()` acepta hosts, IP, CIDR, rangos y listas por comas (hasta 500 caracteres, sin
+  caracteres de shell). `runNmap()` construye
+  `nmap <flags> -oX - -oN <tmp>/nmap.nmap <target>`, usa `Bun.spawn` con array y `PATH` ampliado,
+  aplica el timeout general matando el proceso y el de host como `--host-timeout`, y devuelve JSONL
+  (`summary`, `host`, `raw`) que también guarda en `data/nmap-output.txt`. Si el XML está cortado,
+  `parseNmapXml()` avisa y muestra los hosts terminados; si no hay `<nmaprun>`, el módulo falla con
+  stderr. Se registra antes de `gowitness` (`nmapModules` en `orderModules()` y espejo en
+  `executionOrder()`) y usa `moduleBinaries = ["nmap"]`, instalable manualmente con apt/pacman/dnf.
+  `/api/scan` acepta `options.nmap`, validado en el controlador. En la tarjeta de nmap los campos de
+  zombie y relay aparecen solo al marcar `-sI`/`-b`, los scripts NSE son checkboxes con filtro, el
+  campo **Comando** se genera en tiempo real y `gowitness` se gestiona solo desde su módulo de
+  **Extras**. No se portan `@xyflow/react`, `@dagrejs/dagre`, `grid`, `hierarchy`, `MiniMap` ni los
+  modelos de nodos/aristas: la vista **Informe** es escrita y no muestra ni el resumen del escaneo
+  ni el raw (ambos siguen solo en **Raw**). `nmapResultSections()` separa los resultados en secciones
+  propias **IPs** (fichas de host con direcciones, nombres, estado, scripts del host, SO y
+  traceroute) y **Puertos** (tabla por host con un `details.nmap-port-row` por puerto cerrado por
+  defecto que revela servicio, producto, versión, motivo y scripts NSE, más los recuentos agregados
+  `extraPorts`), pintadas por
+  `buildNmapIps()`/`buildNmapPorts()` en el `<script>` global de `layout()`. `formatResults()`
+  incluye el `-oN` en Raw; la línea de recuentos sigue siendo solo `N dominios · M subdominios`.
 - `subfinder` ejecuta `subfinder -d <target> -silent` sin shell, recoge los subdominios de fuentes
   pasivas, los deduplica y guarda `data/subfinder-output.txt`. Declara
   `resultType: "subdomain"`, checkbox en Subdominios y tooltip `rápido`.
@@ -184,7 +211,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   en `data/ctfr-output.txt`. Consulta solo crt.sh, sin wordlist ni fuerza bruta.
 - En `/scan`, el módulo `alterx` se reordena al final del reconocimiento horizontal aunque esté
   marcado antes que otros, para que parta de todos los subdominios disponibles. Los módulos de
-  reconocimiento vertical (`dig` y `whois`) van después de todo el horizontal. El frontend
+  reconocimiento vertical (`dig` y `whois`) van después de todo el horizontal y `nmap` va después
+  de ellos, antes de las capturas. El frontend
   (`executionOrder()`) y el backend (`orderModules()` en `src/models/scan.ts`, aplicada en
   `controllers/scan.ts` antes de `startScan`) usan la misma preferencia para que el esquema y la
   cola real coincidan incluso si se envían módulos desordenados a `/api/scan`.
@@ -289,10 +317,12 @@ Los servidores dns validos deben almacenarse en sqlite.
   mientras `report.status === "running"`.
 - Los módulos se agrupan en seis secciones en `/scan` (Subdominios, Dominios, DNS con `dig` y
   `whois`, Crawlers con `katana` y `gau`, Integral con `reconftw` y Screenshots con `gowitness`),
-  cada una con un botón **Seleccionar todos** junto a su título; el botón global se llama
+  cada una con un botón **Seleccionar todos** junto a su título, salvo **Puertos y servicios**, que
+  solo contiene Nmap y por eso no lo lleva; el botón global se llama
   **Escaneo completo**. Las secciones se envuelven en tres
   `<details class="module-category" open>`: **Reconocimiento horizontal** conserva Subdominios,
-  Dominios, Crawlers e Integral; **Reconocimiento vertical** contiene DNS; y **Extras** contiene
+  Dominios, Crawlers e Integral; **Reconocimiento vertical** contiene DNS (`dig`/`whois`) y debajo
+  la tarjeta **Puertos y servicios** con Nmap y sus opciones; y **Extras** contiene
   Screenshots, que se ejecuta al final de todo. Todos arrancan abiertos y el chevron se dibuja con
   `::before` ocultando el marker nativo. Los checkboxes nacen marcados solo si
   sus binarios están disponibles: `missingBinaries()` es `async`, usa `Bun.which` sobre
@@ -372,7 +402,7 @@ Los servidores dns validos deben almacenarse en sqlite.
   `.install-code` de los popups, o el bloque se sale del contenedor. Lleva un botón `.copy-icon` con
   SVG de portapapeles a la derecha, dentro del bloque; Ubuntu usa un único comando con `&&` para no
   repetir líneas. `manualCommandGroups()` hace lo mismo para los módulos manuales (`dig`, `whois`,
-  ReconFTW): la fila del módulo lleva un `<details class="module-commands">` con **Ver comandos** y,
+  `nmap`, ReconFTW): la fila del módulo lleva un `<details class="module-commands">` con **Ver comandos** y,
   dentro de esa misma tarjeta, `.command-group` por sistema con su título y su bloque copiable; no son
   tarjetas hermanas. Si un módulo tiene ambos, **Instalar** queda en la fila del módulo. El script
   clona el bloque y elimina los `<button>` para copiar solo el texto. `copyText()` usa

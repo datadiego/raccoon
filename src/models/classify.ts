@@ -1,4 +1,11 @@
-export type ResultType = "domain" | "subdomain" | "url" | "reversewhois" | "ripe" | "screenshot";
+export type ResultType =
+  | "domain"
+  | "subdomain"
+  | "url"
+  | "reversewhois"
+  | "ripe"
+  | "screenshot"
+  | "nmap";
 
 function isHttpUrl(value: string): boolean {
   if (!/^https?:\/\//i.test(value)) return false;

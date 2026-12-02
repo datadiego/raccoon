@@ -236,6 +236,7 @@ const styles = `
   .flow-node.kind-suite .flow-icon { background: rgba(250, 189, 47, .12); color: #fabd2f; }
   .flow-node.kind-dns .flow-icon { background: rgba(var(--accent-rgb), .12); color: var(--accent); }
   .flow-node.kind-whois .flow-icon { background: rgba(var(--pink-rgb), .12); color: var(--pink); }
+  .flow-node.kind-nmap .flow-icon { background: rgba(var(--accent-rgb), .12); color: var(--accent); }
   .flow-content { min-width: 0; flex: 1; }
   .flow-label {
     display: block; font-size: 12.5px; font-weight: 600;
@@ -383,6 +384,114 @@ const styles = `
   .screenshot-list a:hover .screenshot-caption { color: var(--text-soft); }
   .result-section.errors h3, .result-section.errors pre { color: var(--red); }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* Resultados de Nmap: fichas de IP y tabla de puertos plegable por fila. */
+  .nmap-report { display: grid; gap: 12px; }
+  .nmap-host {
+    padding: 12px; border-radius: 9px; border: 1px solid var(--border-soft);
+    background: rgba(var(--surface-rgb), .35);
+  }
+  .nmap-host + .nmap-host { margin-top: 10px; }
+  .nmap-host-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap;
+  }
+  .nmap-host-title {
+    margin: 0; font-size: 13px; font-weight: 600;
+    color: var(--text-strong); overflow-wrap: anywhere;
+  }
+  .nmap-state {
+    padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .04em;
+    color: var(--teal); background: rgba(var(--teal-rgb), .12);
+    border: 1px solid rgba(var(--teal-rgb), .3);
+  }
+  .nmap-state.down {
+    color: var(--red); background: rgba(251, 73, 52, .1);
+    border-color: rgba(251, 73, 52, .3);
+  }
+  .nmap-meta {
+    margin: 6px 0 0; font-size: 11px; line-height: 1.5;
+    color: var(--muted); overflow-wrap: anywhere;
+  }
+  .nmap-label {
+    margin: 12px 0 5px; font-size: 9.5px; font-weight: 700;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+  }
+  .nmap-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .nmap-port-table { table-layout: fixed; }
+  .nmap-port-cell { padding: 0 !important; }
+  .nmap-port-row > summary {
+    display: grid; grid-template-columns: 14px 76px 72px 1fr 1fr 1fr;
+    gap: 8px; align-items: start; padding: 6px 8px; cursor: pointer;
+    list-style: none; font-size: 11px; color: var(--text-soft);
+  }
+  .nmap-port-row > summary::-webkit-details-marker { display: none; }
+  .nmap-port-row > summary::before { content: "▸"; color: var(--accent); font-size: 10px; }
+  .nmap-port-row[open] > summary::before { content: "▾"; }
+  .nmap-port-row > summary span { min-width: 0; overflow-wrap: anywhere; }
+  .nmap-port-detail { padding: 0 10px 10px 30px; }
+  .nmap-port-detail .nmap-meta { margin-top: 0; }
+  .nmap-table th, .nmap-table td {
+    padding: 6px 8px; text-align: left; vertical-align: top;
+    border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere;
+  }
+  .nmap-table th { font-weight: 600; color: var(--muted); border-bottom-color: var(--border); }
+  .nmap-table td { color: var(--text-soft); }
+  .nmap-port {
+    font-family: 'DM Mono', monospace; color: var(--accent); white-space: nowrap;
+  }
+  .nmap-open { color: var(--teal); }
+  .nmap-closed { color: var(--red); }
+  .nmap-script { margin-top: 5px; padding: 8px; border-radius: 7px; background: rgba(0, 0, 0, .22); }
+  .nmap-script strong {
+    display: block; font-family: 'DM Mono', monospace; font-size: 11px; color: var(--pink);
+  }
+  .nmap-script pre {
+    margin: 4px 0 0; font-size: 11px; line-height: 1.5;
+    white-space: pre-wrap; color: var(--text-soft);
+  }
+  .nmap-list {
+    margin: 0; padding-left: 18px; font-size: 11px;
+    line-height: 1.6; color: var(--text-soft);
+  }
+  .nmap-list li { overflow-wrap: anywhere; }
+
+  /* Formulario de opciones de Nmap. */
+  .nmap-options { display: grid; gap: 12px; margin-top: 10px; }
+  .nmap-options-grid, .nmap-option-groups {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;
+  }
+  .nmap-option-stack { display: grid; gap: 10px; }
+  .nmap-field label { display: block; margin-bottom: 5px; font-size: 11px; color: var(--muted); }
+  .nmap-field select {
+    width: 100%; height: 38px; padding: 0 10px; outline: none;
+    color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 9px; font-size: 13px;
+  }
+  .nmap-field select:focus { border-color: var(--accent); }
+  .nmap-field .input { width: 100%; }
+  .nmap-option-group {
+    padding: 10px; border: 1px solid var(--border-soft);
+    border-radius: 8px; background: rgba(var(--surface-rgb), .5);
+  }
+  .nmap-option-group h3 {
+    margin: 0 0 8px; font-size: 9.5px; font-weight: 700;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+  }
+  .nmap-option-group .check { margin: 5px 0; font-size: 12px; }
+  .nmap-option-group .check code { font-size: 11px; color: var(--accent); }
+  .nmap-group-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--muted); }
+  .nmap-field input[readonly] { color: var(--text-soft); }
+  .nmap-scripts-field .input { width: 100%; }
+  .nmap-script-list {
+    display: grid; gap: 2px; max-height: 230px; overflow: auto; margin-top: 8px;
+  }
+  .nmap-script-option { background: none; padding: 0; }
+  .nmap-script-text { display: inline; line-height: 1.35; }
+  .nmap-script-text code { color: var(--accent); font-size: 11px; }
+  .nmap-script-text small { margin-left: 6px; color: var(--muted); font-size: 10px; }
+  .nmap-scripts-selected code { color: var(--accent); }
 
   .detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .detail-title { margin: 0; font-size: 15px; color: var(--text-strong); word-break: break-all; }
@@ -577,6 +686,182 @@ function layout(active: string, content: string): string {
       function screenshotId(name) {
         return btoa(name).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
       }
+
+      function parseNmapValues(values) {
+        const items = values.map((value) => {
+          try { return JSON.parse(value); } catch { return null; }
+        }).filter(Boolean);
+        return {
+          summary: items.find((item) => item.kind === "summary"),
+          hosts: items.filter((item) => item.kind === "host" && item.host).map((item) => item.host),
+          raw: items.find((item) => item.kind === "raw"),
+        };
+      }
+
+      function nmapNode(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+      }
+
+      function nmapScriptBlock(script) {
+        const block = nmapNode("div", "nmap-script");
+        block.append(nmapNode("strong", "", script.id || "script"));
+        if (script.output) block.append(nmapNode("pre", "", script.output));
+        return block;
+      }
+
+      function nmapPortTable(ports) {
+        const table = nmapNode("table", "nmap-table nmap-port-table");
+        const colgroup = document.createElement("colgroup");
+        for (const width of ["90px", "72px", "1fr", "1fr", "1fr"]) {
+          const col = document.createElement("col");
+          col.style.width = width;
+          colgroup.append(col);
+        }
+        table.append(colgroup);
+        const thead = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        for (const title of ["Puerto", "Estado", "Servicio", "Producto / versión", "Motivo"]) {
+          headerRow.append(nmapNode("th", "", title));
+        }
+        thead.append(headerRow);
+        table.append(thead);
+
+        const tbody = document.createElement("tbody");
+        for (const port of ports) {
+          const row = document.createElement("tr");
+          const cell = document.createElement("td");
+          cell.className = "nmap-port-cell";
+          cell.colSpan = 5;
+
+          const detail = document.createElement("details");
+          detail.className = "nmap-port-row";
+          const summary = nmapNode("summary", "nmap-port-summary");
+          summary.append(nmapNode("span", "nmap-port", port.protocol + "/" + port.portId));
+          const stateClass = port.state === "open" ? "nmap-open"
+            : port.state === "closed" ? "nmap-closed" : "";
+          summary.append(nmapNode("span", stateClass, port.state));
+          summary.append(nmapNode("span", "", [port.service, port.product].filter(Boolean).join(" ")));
+          summary.append(nmapNode("span", "", [port.product, port.version].filter(Boolean).join(" ")));
+          summary.append(nmapNode("span", "", port.reason));
+          detail.append(summary);
+
+          const body = nmapNode("div", "nmap-port-detail");
+          const info = [];
+          if (port.service) info.push("Servicio: " + port.service);
+          if (port.product) info.push("Producto: " + port.product);
+          if (port.version) info.push("Versión: " + port.version);
+          if (port.reason) info.push("Motivo: " + port.reason);
+          if (info.length) body.append(nmapNode("p", "nmap-meta", info.join(" · ")));
+          for (const script of port.scripts || []) body.append(nmapScriptBlock(script));
+          if (!info.length && !(port.scripts || []).length) {
+            body.append(nmapNode("p", "nmap-meta", "Sin detalles adicionales."));
+          }
+          detail.append(body);
+
+          cell.append(detail);
+          row.append(cell);
+          tbody.append(row);
+        }
+        table.append(tbody);
+        return table;
+      }
+
+      function nmapHostCard(host) {
+        const card = nmapNode("article", "nmap-host");
+        const head = nmapNode("div", "nmap-host-head");
+        head.append(nmapNode("h4", "nmap-host-title", host.key || "host"));
+        head.append(nmapNode(
+          "span", "nmap-state" + (host.state === "up" ? "" : " down"), host.state || "desconocido"
+        ));
+        card.append(head);
+
+        const meta = [];
+        for (const address of host.addresses || []) {
+          meta.push((address.type || "dirección") + ": " + address.addr
+            + (address.vendor ? " (" + address.vendor + ")" : ""));
+        }
+        for (const hostname of host.hostnames || []) {
+          meta.push("nombre: " + hostname.name
+            + (hostname.type ? " (" + hostname.type + ")" : ""));
+        }
+        if (host.reason) meta.push("motivo: " + host.reason);
+        if (host.uptime) meta.push("uptime: " + host.uptime + " s");
+        if (host.distance) meta.push("distancia: " + host.distance);
+        if (meta.length) card.append(nmapNode("p", "nmap-meta", meta.join(" · ")));
+
+        if ((host.scripts || []).length) {
+          card.append(nmapNode("h5", "nmap-label", "Scripts del host"));
+          for (const script of host.scripts) card.append(nmapScriptBlock(script));
+        }
+
+        if ((host.os || []).length || (host.osClasses || []).length) {
+          card.append(nmapNode("h5", "nmap-label", "Sistema operativo"));
+          const list = nmapNode("ul", "nmap-list");
+          for (const match of host.os || []) {
+            list.append(nmapNode("li", "", match.name
+              + (match.accuracy ? " · " + match.accuracy + "%" : "")));
+          }
+          for (const os of host.osClasses || []) {
+            const parts = [os.vendor, os.family, os.gen, os.type].filter(Boolean);
+            list.append(nmapNode("li", "", [
+              parts.join(" "), (os.cpe || []).join(" "), os.accuracy ? os.accuracy + "%" : ""
+            ].filter(Boolean).join(" · ")));
+          }
+          card.append(list);
+        }
+
+        if ((host.traces || []).length) {
+          card.append(nmapNode("h5", "nmap-label", "Traceroute"));
+          for (const trace of host.traces) {
+            card.append(nmapNode("p", "nmap-meta", "Puerto "
+              + (trace.port || "?") + "/" + (trace.proto || "?")));
+            const list = nmapNode("ul", "nmap-list");
+            for (const hop of trace.hops || []) {
+              list.append(nmapNode("li", "", hop.ttl + " · " + (hop.rtt || "-")
+                + " · " + (hop.host || hop.ip || "?")));
+            }
+            card.append(list);
+          }
+        }
+        return card;
+      }
+
+      function buildNmapIps(hosts) {
+        const container = nmapNode("div", "nmap-report");
+        for (const host of hosts) container.append(nmapHostCard(host));
+        return container;
+      }
+
+      function buildNmapPorts(hosts) {
+        const container = nmapNode("div", "nmap-report");
+        for (const host of hosts) {
+          container.append(nmapNode("h4", "nmap-label", host.key || "host"));
+          if ((host.ports || []).length) container.append(nmapPortTable(host.ports));
+          for (const extra of host.extraPorts || []) {
+            const reasons = (extra.reasons || [])
+              .map((reason) => reason.reason + " (" + reason.count + ")").join(", ");
+            container.append(nmapNode("p", "nmap-meta", extra.count + " puertos " + extra.state
+              + (reasons ? " · " + reasons : "")));
+          }
+        }
+        return container;
+      }
+
+      function nmapResultSections(values) {
+        const hosts = parseNmapValues(values || []).hosts;
+        const sections = [];
+        if (hosts.length) {
+          sections.push(["IPs", buildNmapIps(hosts)]);
+          const withPorts = hosts.filter((host) => (host.ports || []).length
+            || (host.extraPorts || []).length);
+          if (withPorts.length) sections.push(["Puertos", buildNmapPorts(withPorts)]);
+        }
+        return sections;
+      }
+
       function buildResultsOutput(values, type) {
         if (type === "screenshot") {
           const list = document.createElement("div");
@@ -798,6 +1083,7 @@ function scanScript(): string {
     katana: { label: "katana", subtitle: "crawl + URLs", kind: "crawler" },
     gau: { label: "gau", subtitle: "URLs históricas", kind: "crawler" },
     reconftw: { label: "ReconFTW", subtitle: "framework completo", kind: "suite" },
+    nmap: { label: "nmap", subtitle: "puertos, servicios y SO", kind: "nmap" },
     gowitness: { label: "gowitness", subtitle: "capturas full-page", kind: "crawler" },
   };
 
@@ -843,6 +1129,12 @@ function scanScript(): string {
       { tag: "circle", cx: 12, cy: 14, r: 3 },
       { tag: "path", d: "m14.2 16.2 2.8 2.8" },
     ],
+    nmap: [
+      { tag: "circle", cx: 12, cy: 12, r: 9 },
+      { tag: "circle", cx: 12, cy: 12, r: 5 },
+      { tag: "circle", cx: 12, cy: 12, r: 1.5 },
+      { tag: "path", d: "M12 12 19 5" },
+    ],
   };
 
   function makeFlowIcon(kind) {
@@ -867,15 +1159,17 @@ function scanScript(): string {
     const selected = availableModules(document).filter((checkbox) => checkbox.checked)
       .map((checkbox) => checkbox.value);
     const vertical = new Set(["dig", "whois"]);
+    const nmapSet = new Set(["nmap"]);
     const last = new Set(["gowitness"]);
     const horizontal = selected.filter(
-      (module) => !vertical.has(module) && !last.has(module)
+      (module) => !vertical.has(module) && !nmapSet.has(module) && !last.has(module)
     );
-    // Horizontal, alterx, vertical y, al final, gowitness con todos los hallazgos.
+    // Horizontal, alterx, vertical, nmap y, al final, gowitness con todos los hallazgos.
     return [
       ...horizontal.filter((module) => module !== "alterx"),
       ...horizontal.filter((module) => module === "alterx"),
       ...selected.filter((module) => vertical.has(module)),
+      ...selected.filter((module) => nmapSet.has(module)),
       ...selected.filter((module) => last.has(module)),
     ];
   }
@@ -992,6 +1286,213 @@ function scanScript(): string {
   syncButtons();
   renderFlow();
 
+  const nmapProfile = document.getElementById("nmap-profile");
+  const nmapPorts = document.getElementById("nmap-ports");
+  const nmapTiming = document.getElementById("nmap-timing");
+  const nmapTimeout = document.getElementById("nmap-timeout");
+  const nmapHostTimeout = document.getElementById("nmap-host-timeout");
+  const nmapScriptsFilter = document.getElementById("nmap-scripts-filter");
+  const nmapScriptList = document.getElementById("nmap-script-list");
+  const nmapScriptsSelected = document.getElementById("nmap-scripts-selected");
+  const nmapCommand = document.getElementById("nmap-command");
+  const nmapZombie = document.getElementById("nmap-zombie");
+  const nmapRelay = document.getElementById("nmap-relay");
+  const nmapZombieField = document.getElementById("nmap-zombie-field");
+  const nmapRelayField = document.getElementById("nmap-relay-field");
+  const selectedNmapScripts = new Set();
+
+  // Catálogo de scripts NSE más habituales; el filtro busca por nombre, categoría y descripción.
+  const nseCatalog = [
+    { name: "http-title", categories: ["http", "safe"], description: "Muestra el título de la página web." },
+    { name: "http-headers", categories: ["http", "safe"], description: "Muestra las cabeceras HTTP del servidor." },
+    { name: "http-methods", categories: ["http", "safe"], description: "Comprueba los métodos HTTP permitidos." },
+    { name: "http-enum", categories: ["http", "intrusive"], description: "Enumera aplicaciones y rutas web habituales." },
+    { name: "http-robots.txt", categories: ["http", "safe"], description: "Lee y muestra robots.txt." },
+    { name: "http-favicon", categories: ["http", "safe"], description: "Obtiene el favicon y calcula su hash." },
+    { name: "http-trace", categories: ["http", "safe"], description: "Comprueba si el método TRACE está habilitado." },
+    { name: "ssl-cert", categories: ["ssl", "safe"], description: "Muestra los certificados TLS del servicio." },
+    { name: "ssl-known-key", categories: ["ssl", "safe"], description: "Detecta claves TLS conocidas y vulnerables." },
+    { name: "ssh-hostkey", categories: ["ssh", "safe"], description: "Muestra la huella de la clave del servidor SSH." },
+    { name: "ssh-auth-methods", categories: ["ssh", "safe"], description: "Enumera los métodos de autenticación SSH." },
+    { name: "ftp-anon", categories: ["ftp", "safe"], description: "Comprueba si el servidor FTP permite acceso anónimo." },
+    { name: "ftp-bounce", categories: ["ftp", "safe"], description: "Comprueba si el FTP permite reenvío de conexiones." },
+    { name: "smtp-commands", categories: ["smtp", "safe"], description: "Enumera los comandos SMTP soportados." },
+    { name: "dns-brute", categories: ["dns", "intrusive"], description: "Fuerza bruta de registros DNS del dominio." },
+    { name: "dns-service-discovery", categories: ["dns", "safe"], description: "Descubre servicios anunciados por DNS-SD." },
+    { name: "nbstat", categories: ["netbios", "safe"], description: "Obtiene el nombre NetBIOS y la dirección MAC." },
+    { name: "smb-os-discovery", categories: ["smb", "safe"], description: "Obtiene el sistema operativo mediante SMB." },
+    { name: "smb-security-mode", categories: ["smb", "safe"], description: "Muestra la configuración de seguridad SMB." },
+    { name: "snmp-sysdescr", categories: ["snmp", "safe"], description: "Lee la descripción del sistema por SNMP." },
+    { name: "snmp-info", categories: ["snmp", "safe"], description: "Recoge información básica del dispositivo por SNMP." },
+    { name: "telnet-encryption", categories: ["telnet", "safe"], description: "Indica si la sesión Telnet está cifrada." },
+    { name: "vnc-info", categories: ["vnc", "safe"], description: "Muestra la versión y opciones del servidor VNC." },
+    { name: "mysql-info", categories: ["mysql", "safe"], description: "Muestra la versión y el protocolo de MySQL." },
+    { name: "ms-sql-info", categories: ["mssql", "safe"], description: "Muestra información del servidor SQL Server." },
+    { name: "redis-info", categories: ["redis", "safe"], description: "Obtiene información del servidor Redis." },
+    { name: "mongodb-info", categories: ["mongodb", "safe"], description: "Obtiene información del servidor MongoDB." },
+    { name: "upnp-info", categories: ["upnp", "safe"], description: "Extrae información de dispositivos UPnP." },
+    { name: "safe", categories: ["categoría"], description: "Script de la categoría segura: solo productos y versiones." },
+    { name: "default", categories: ["categoría"], description: "Script de la categoría por defecto." },
+    { name: "discovery", categories: ["categoría"], description: "Script de la categoría de descubrimiento." },
+    { name: "vuln", categories: ["categoría"], description: "Script de la categoría de vulnerabilidades." },
+  ];
+
+  const nmapOptionBoxes = () => Array.from(document.querySelectorAll("[data-nmap-option]"));
+  const nmapProfileFlags = {
+    quick: ["-F", "--open"],
+    hosts: ["-sn", "-n", "--max-retries=1"],
+    deep: ["-sn", "-PR", "-PE", "-PP", "-PM", "-PS80,443,5223", "-PA80,443", "-PU5353,1900", "-n", "--max-retries=2"],
+    service: ["-sV", "-sC", "--open"],
+    full: ["-sV", "-sC", "-O", "-p-"],
+    custom: [],
+  };
+
+  function renderNmapScripts() {
+    const query = nmapScriptsFilter.value.trim().toLowerCase();
+    nmapScriptList.replaceChildren();
+    const visible = nseCatalog.filter((script) =>
+      !query || [script.name, ...script.categories, script.description]
+        .join(" ").toLowerCase().includes(query));
+    if (!visible.length) {
+      nmapScriptList.textContent = "No hay scripts que coincidan con la búsqueda.";
+      return;
+    }
+    for (const script of visible) {
+      const label = document.createElement("label");
+      label.className = "check nmap-script-option";
+      label.title = script.description;
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = selectedNmapScripts.has(script.name);
+      box.setAttribute("data-nmap-script", script.name);
+      box.addEventListener("change", () => {
+        if (box.checked) selectedNmapScripts.add(script.name);
+        else selectedNmapScripts.delete(script.name);
+        resolveNmapConflicts();
+        syncNmapScripts();
+        updateNmapCommand();
+      });
+      const text = document.createElement("span");
+      text.className = "nmap-script-text";
+      const code = document.createElement("code");
+      code.textContent = script.name;
+      const categories = document.createElement("small");
+      categories.textContent = script.categories.join(" · ");
+      text.append(code, categories);
+      label.append(box, text);
+      nmapScriptList.append(label);
+    }
+  }
+
+  function syncNmapScripts() {
+    const defaultScripts = nmapOptionBoxes().find((box) => box.value === "-sC");
+    if (selectedNmapScripts.size && defaultScripts?.checked) defaultScripts.checked = false;
+    const names = [...selectedNmapScripts].sort();
+    nmapScriptsSelected.textContent = names.length
+      ? "Seleccionados: --script=" + names.join(",") : "";
+  }
+
+  function refreshNmapArgFields() {
+    const checked = nmapOptionBoxes().filter((box) => box.checked).map((box) => box.value);
+    nmapZombieField.hidden = !checked.includes("-sI");
+    nmapRelayField.hidden = !checked.includes("-b");
+  }
+
+  function resolveNmapConflicts() {
+    const boxes = nmapOptionBoxes();
+    const checked = boxes.filter((box) => box.checked).map((box) => box.value);
+    const has = (flag) => checked.includes(flag);
+    const uncheck = (flags) => boxes.forEach((box) => {
+      if (flags.includes(box.value)) box.checked = false;
+    });
+    const tcp = ["-sS", "-sT", "-sN", "-sF", "-sX", "-sA", "-sW", "-sM", "-sY", "-sZ"];
+
+    if (has("-Pn")) {
+      uncheck(["-PE", "-PR", "-PP", "-PM", "-PS80,443,5223", "-PA80,443", "-PU5353,1900"]);
+    }
+    if (has("-n")) uncheck(["-R"]);
+    if (has("-R")) uncheck(["-n"]);
+    const activeTcp = tcp.find(has);
+    if (activeTcp) uncheck(tcp.filter((flag) => flag !== activeTcp));
+    if (has("-sO")) uncheck([...tcp, "-sU", "-sn", "-sL", "-A"]);
+    if (has("-sU")) uncheck(["-sO", "-sn", "-sL"]);
+    if (has("-sn") || has("-sL")) uncheck([...tcp, "-sU", "-sO", "-A", "-Pn"]);
+    if (has("-sL")) {
+      uncheck(boxes.filter((box) => box.checked
+        && !["-sL", "-n", "-R", "-6"].includes(box.value)).map((box) => box.value));
+    }
+    if (nmapPorts.value.trim()) uncheck(["-p-"]);
+    if (selectedNmapScripts.size) uncheck(["-sC"]);
+  }
+
+  function nmapOptions() {
+    const flags = [];
+    for (const box of nmapOptionBoxes()) {
+      if (!box.checked) continue;
+      if (box.value === "-sI") {
+        flags.push("-sI" + (nmapZombie.value.trim() || "zombie"));
+      } else if (box.value === "-b") {
+        flags.push("-b" + (nmapRelay.value.trim() || "ftp.relay"));
+      } else {
+        flags.push(box.value);
+      }
+    }
+    return {
+      profile: nmapProfile.value,
+      ports: nmapPorts.value.trim(),
+      timing: nmapTiming.value,
+      timeoutMs: nmapTimeout.value ? Number(nmapTimeout.value) : "",
+      hostTimeoutMs: nmapHostTimeout.value ? Number(nmapHostTimeout.value) : "",
+      options: flags,
+      scripts: [...selectedNmapScripts].sort().join(","),
+      command: "",
+    };
+  }
+
+  function updateNmapCommand() {
+    const opts = nmapOptions();
+    const args = [];
+    if (opts.hostTimeoutMs) args.push("--host-timeout", opts.hostTimeoutMs + "ms");
+    args.push(...opts.options);
+    if (opts.scripts) args.push("--script=" + opts.scripts);
+    args.push(opts.timing);
+    if (opts.ports) args.push("-p", opts.ports);
+    args.push("-oX", "-", targetInput.value.trim() || "<target>");
+    nmapCommand.value = "nmap " + args.join(" ");
+  }
+
+  function applyNmapProfile() {
+    const flags = nmapProfileFlags[nmapProfile.value] || [];
+    for (const box of nmapOptionBoxes()) box.checked = flags.includes(box.value);
+    selectedNmapScripts.clear();
+    resolveNmapConflicts();
+    syncNmapScripts();
+    refreshNmapArgFields();
+    renderNmapScripts();
+    updateNmapCommand();
+  }
+
+  nmapProfile.addEventListener("change", applyNmapProfile);
+  for (const box of nmapOptionBoxes()) {
+    box.addEventListener("change", () => {
+      if (box.value === "-sC" && box.checked) selectedNmapScripts.clear();
+      resolveNmapConflicts();
+      syncNmapScripts();
+      refreshNmapArgFields();
+      renderNmapScripts();
+      updateNmapCommand();
+    });
+  }
+  nmapScriptsFilter.addEventListener("input", renderNmapScripts);
+  for (const field of [nmapPorts, nmapZombie, nmapRelay]) {
+    field.addEventListener("input", () => { resolveNmapConflicts(); updateNmapCommand(); });
+  }
+  for (const field of [nmapTiming, nmapTimeout, nmapHostTimeout]) {
+    field.addEventListener("change", updateNmapCommand);
+  }
+  targetInput.addEventListener("input", updateNmapCommand);
+  applyNmapProfile();
+
   let flowResizeTimer = null;
   window.addEventListener("resize", () => {
     if (flowResizeTimer) clearTimeout(flowResizeTimer);
@@ -1063,6 +1564,20 @@ function scanScript(): string {
     }
     if (results.screenshot?.length) {
       sections.push("Capturas:\\n" + results.screenshot.map(() => "Ver captura").join("\\n"));
+    }
+    if (results.nmap?.length) {
+      const data = parseNmapValues(results.nmap);
+      const lines = [];
+      if (data.summary?.command) lines.push("Comando: " + data.summary.command);
+      if (data.summary?.summary) lines.push(data.summary.summary);
+      for (const host of data.hosts) {
+        const ports = (host.ports || []).map((port) => port.protocol + "/" + port.portId
+          + " " + port.state + (port.service ? " " + port.service : ""));
+        lines.push((host.key || "host") + ": "
+          + (ports.length ? ports.join(", ") : (host.state || "sin puertos")));
+      }
+      if (data.raw?.text) lines.push("Raw (-oN):\\n" + data.raw.text);
+      sections.push("Nmap:\\n" + lines.join("\\n"));
     }
     return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
   }
@@ -1189,7 +1704,11 @@ function scanScript(): string {
       const data = await request("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target: targetInput.value, modules })
+        body: JSON.stringify({
+          target: targetInput.value,
+          modules,
+          ...(modules.includes("nmap") ? { options: { nmap: nmapOptions() } } : {}),
+        })
       });
       // El id queda en la URL para poder reanudar la vista si se recarga la página.
       history.replaceState(null, "", "/scan?scan=" + encodeURIComponent(data.groupId));
@@ -1217,6 +1736,11 @@ export async function scanPage(): Promise<string> {
     const note = missing.length ? " No está instalado; falta " + missing.join(", ") + "." : "";
     return `<label class="check${missing.length ? " unavailable" : ""}" data-doc="${doc}${note}" data-speed="${speed}"><input type="checkbox"${missing.length ? " disabled" : " checked"} name="module" value="${module}"> ${title}</label>`;
   };
+
+  const nmapOption = (flag: string, label: string) =>
+    `<label class="check"><input type="checkbox" data-nmap-option value="${flag}"> <code>${flag}</code> ${label}</label>`;
+  const optionGroup = (title: string, options: readonly (readonly [string, string])[]): string =>
+    `<div class="nmap-option-group"><h3>${title}</h3>${options.map(([flag, label]) => nmapOption(flag, label)).join("")}</div>`;
 
   return layout(
     "scan",
@@ -1275,7 +1799,7 @@ export async function scanPage(): Promise<string> {
     </div>
   </details>
   <details class="module-category" open>
-    <summary>Reconocimiento vertical <span class="module-category-note">detalle del objetivo</span></summary>
+    <summary>Reconocimiento vertical <span class="module-category-note">DNS, puertos, servicios y sistemas</span></summary>
     <div class="module-grid">
       <div class="module-group" data-module-section>
         <div class="module-group-head">
@@ -1284,6 +1808,117 @@ export async function scanPage(): Promise<string> {
         </div>
         ${await moduleCheckbox("dig", "dig", "Consulta con dig los registros CNAME, MX, NS y SOA del objetivo y recoge los nombres de host que aparecen en ellos.", "rápido")}
         ${await moduleCheckbox("whois", "whois", "Consulta el registro WHOIS del objetivo y extrae los servidores de nombres y el WHOIS de referencia; útil para encontrar otros dominios relacionados.", "normal")}
+      </div>
+    </div>
+    <div class="module-grid">
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
+          <h3>Puertos y servicios</h3>
+        </div>
+        ${await moduleCheckbox("nmap", "nmap", "Escanea hosts y puertos con Nmap y muestra un informe escrito con servicios, versiones, scripts NSE, sistema operativo y traceroute. Admite nombres, IP, CIDR, rangos y listas de objetivos separadas por comas.", "varía dependiendo del sitio")}
+        <div class="nmap-options">
+          <div class="nmap-options-grid">
+            <div class="nmap-field">
+              <label for="nmap-profile">Perfil</label>
+              <select id="nmap-profile">
+                <option value="quick">Rápido (-F --open)</option>
+                <option value="hosts">Solo hosts (-sn -n)</option>
+                <option value="deep">Descubrimiento profundo</option>
+                <option value="service" selected>Servicios (-sV -sC --open)</option>
+                <option value="full">Completo (-sV -sC -O -p-)</option>
+                <option value="custom">Personalizado</option>
+              </select>
+            </div>
+            <div class="nmap-field">
+              <label for="nmap-ports">Puertos (ej. 80,443,1000-2000)</label>
+              <input id="nmap-ports" class="input" type="text" placeholder="80,443,1000-2000" maxlength="200">
+            </div>
+            <div class="nmap-field">
+              <label for="nmap-timing">Timing</label>
+              <select id="nmap-timing">
+                <option value="-T0">-T0 (paranoico)</option>
+                <option value="-T1">-T1 (sigiloso)</option>
+                <option value="-T2">-T2 (educado)</option>
+                <option value="-T3">-T3 (normal)</option>
+                <option value="-T4" selected>-T4 (agresivo)</option>
+                <option value="-T5">-T5 (insano)</option>
+              </select>
+            </div>
+            <div class="nmap-field">
+              <label for="nmap-timeout">Timeout general</label>
+              <select id="nmap-timeout">
+                <option value="">Sin límite</option>
+                <option value="300000">5 minutos</option>
+                <option value="900000">15 minutos</option>
+                <option value="1800000">30 minutos</option>
+                <option value="3600000">1 hora</option>
+                <option value="7200000">2 horas</option>
+              </select>
+            </div>
+            <div class="nmap-field">
+              <label for="nmap-host-timeout">Timeout por host</label>
+              <select id="nmap-host-timeout">
+                <option value="">Sin límite</option>
+                <option value="15000">15 segundos</option>
+                <option value="30000">30 segundos</option>
+                <option value="60000">1 minuto</option>
+                <option value="120000">2 minutos</option>
+                <option value="300000">5 minutos</option>
+              </select>
+            </div>
+          </div>
+          <div class="nmap-option-groups">
+            ${optionGroup("Técnica de escaneo", [
+              ["-sS", "SYN"], ["-sT", "connect"], ["-sU", "UDP"], ["-sN", "NULL"],
+              ["-sF", "FIN"], ["-sX", "Xmas"], ["-sA", "ACK"], ["-sW", "Window"],
+              ["-sM", "Maimon"], ["-sY", "SCTP SYN"], ["-sZ", "SCTP ACK"],
+              ["-sO", "protocolos IP"], ["-sn", "solo hosts"], ["-sL", "solo listar"],
+              ["-A", "agresivo"], ["-sI", "zombie indirecto"], ["-b", "relay FTP"],
+              ["--scanflags=SYNACK", "flags TCP"],
+            ])}
+            <div class="nmap-option-stack">
+              ${optionGroup("Servicios y sistema operativo", [
+                ["-sV", "detección de versiones"], ["--version-light", "versiones rápidas"],
+                ["-sC", "scripts por defecto"], ["-O", "detección de SO"],
+                ["--osscan-limit", "limitar SO"],
+              ])}
+              <div class="nmap-option-group nmap-scripts-field">
+                <h3>Scripts NSE</h3>
+                <input id="nmap-scripts-filter" class="input" type="search" placeholder="Buscar por nombre, categoría o descripción" aria-label="Buscar scripts NSE" maxlength="100">
+                <div id="nmap-script-list" class="nmap-script-list"></div>
+                <p id="nmap-scripts-selected" class="nmap-group-note"></p>
+              </div>
+            </div>
+            <div class="nmap-option-stack">
+              ${optionGroup("Descubrimiento y puertos", [
+                ["-Pn", "sin ping"], ["-PE", "ICMP echo"], ["-PR", "ARP"],
+                ["-PP", "ICMP timestamp"], ["-PM", "ICMP netmask"],
+                ["-PS80,443,5223", "SYN 80,443,5223"], ["-PA80,443", "ACK 80,443"],
+                ["-PU5353,1900", "UDP 5353,1900"], ["-F", "puertos rápidos"],
+                ["-p-", "todos los puertos"], ["--max-retries=1", "un reintento"],
+              ])}
+              ${optionGroup("DNS, red y salida", [
+                ["-n", "sin resolución DNS"], ["-R", "resolver nombres"],
+                ["-6", "IPv6"], ["--open", "solo puertos abiertos"],
+                ["--traceroute", "traceroute"],
+              ])}
+            </div>
+          </div>
+          <div class="nmap-options-grid">
+            <div class="nmap-field" id="nmap-zombie-field" hidden>
+              <label for="nmap-zombie">Zombie para -sI</label>
+              <input id="nmap-zombie" class="input" type="text" placeholder="zombie" maxlength="255">
+            </div>
+            <div class="nmap-field" id="nmap-relay-field" hidden>
+              <label for="nmap-relay">Relay FTP para -b</label>
+              <input id="nmap-relay" class="input" type="text" placeholder="ftp.relay" maxlength="255">
+            </div>
+          </div>
+          <div class="nmap-field">
+            <label for="nmap-command">Comando</label>
+            <input id="nmap-command" class="input" type="text" readonly aria-label="Comando de Nmap">
+          </div>
+        </div>
       </div>
     </div>
   </details>
@@ -1455,6 +2090,19 @@ function resultadosScript(): string {
         body.append(section);
       }
 
+      const nmapSections = nmapResultSections(scan.results.nmap || []);
+      if (nmapSections.length) {
+        found = true;
+        for (const [title, output] of nmapSections) {
+          const section = document.createElement("div");
+          section.className = "result-section";
+          const heading = document.createElement("h3");
+          heading.textContent = title;
+          section.append(heading, output);
+          body.append(section);
+        }
+      }
+
       if (scan.error) {
         found = true;
         const section = document.createElement("div");
@@ -1615,6 +2263,20 @@ function resultadoScript(): string {
     if (results.screenshot?.length) {
       sections.push("Capturas:\\n" + results.screenshot.map(() => "Ver captura").join("\\n"));
     }
+    if (results.nmap?.length) {
+      const data = parseNmapValues(results.nmap);
+      const lines = [];
+      if (data.summary?.command) lines.push("Comando: " + data.summary.command);
+      if (data.summary?.summary) lines.push(data.summary.summary);
+      for (const host of data.hosts) {
+        const ports = (host.ports || []).map((port) => port.protocol + "/" + port.portId
+          + " " + port.state + (port.service ? " " + port.service : ""));
+        lines.push((host.key || "host") + ": "
+          + (ports.length ? ports.join(", ") : (host.state || "sin puertos")));
+      }
+      if (data.raw?.text) lines.push("Raw (-oN):\\n" + data.raw.text);
+      sections.push("Nmap:\\n" + lines.join("\\n"));
+    }
     return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
   }
 
@@ -1660,6 +2322,14 @@ function resultadoScript(): string {
       section.append(heading, output);
       informePanel.append(section);
     }
+    for (const [title, output] of nmapResultSections(report.results.nmap || [])) {
+      const section = document.createElement("div");
+      section.className = "result-section";
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+      section.append(heading, output);
+      informePanel.append(section);
+    }
     if (report.error) {
       const section = document.createElement("div");
       section.className = "result-section errors";
@@ -1672,7 +2342,8 @@ function resultadoScript(): string {
     }
     if (!report.error && !report.results.domain.length && !report.results.subdomain.length
       && !report.results.url.length && !report.results.reversewhois.length
-      && !report.results.ripe.length && !report.results.screenshot.length) {
+      && !report.results.ripe.length && !report.results.screenshot.length
+      && !nmapResultSections(report.results.nmap || []).length) {
       const output = document.createElement("pre");
       output.textContent = "Sin resultados.";
       informePanel.append(output);
@@ -1714,7 +2385,8 @@ function resultadoScript(): string {
       name.textContent = scan.module;
       const meta = document.createElement("span");
       meta.className = "raw-tool-meta";
-      const count = scan.results.domain.length + scan.results.subdomain.length;
+      const count = scan.results.domain.length + scan.results.subdomain.length
+        + (scan.results.nmap?.length || 0);
       meta.textContent = count + " resultados · " + formatDuration(scan.duration_ms);
       const copy = document.createElement("button");
       copy.className = "btn btn-sm btn-ghost";

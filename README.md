@@ -89,11 +89,13 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `POST /api/resolvers/validate` con `{ "url": "..." }`: valida y guarda.
 - `GET /api/resolvers`: lista los resolvers guardados.
 - `DELETE /api/resolvers`: vacía la lista.
-- `POST /api/scan` con `{ "target": "target.com", "modules": ["shuffledns"] }`: crea el informe
-  y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`,
-  `Reverse WHOIS`, `RIPE`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`, `dig`,
-  `whois`, `katana`, `gau`, `reconftw` y `gowitness` (siempre el último)); responde enseguida con
-  `{ "groupId", "target", "modules" }`.
+- `POST /api/scan` con `{ "target": "target.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
+  crea el informe y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`,
+  `Sublist3r`, `Reverse WHOIS`, `RIPE`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`,
+  `dig`, `whois`, `katana`, `gau`, `reconftw`, `nmap` y `gowitness` (siempre el último)); responde
+  enseguida con `{ "groupId", "target", "modules" }`. El objeto `options.nmap` es opcional y se
+  valida con la misma allowlist del formulario; las capturas se activan marcando el módulo
+  `gowitness`, que ya está en su propia sección **Extras**.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
   resultados parciales.
 - `GET /api/scans`: devuelve los informes guardados, con su estado y resultados.
@@ -111,8 +113,19 @@ módulos disponibles aparecen marcados por defecto; los que faltan se muestran e
 pueden marcar (el tooltip indica qué binario o ruta falta). La comprobación cubre tanto binarios
 del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`. Los grupos se organizan en tres
 bloques colapsables, abiertos por defecto: **Reconocimiento horizontal** (Subdominios, Dominios,
-Crawlers e Integral), **Reconocimiento vertical** (DNS) y **Extras** (Screenshots con gowitness, al
-final de todo).
+Crawlers e Integral), **Reconocimiento vertical** (DNS con `dig`/`whois` y, debajo, la tarjeta
+**Puertos y servicios** con Nmap; al tener un solo módulo, no lleva botón **Seleccionar todos**) y
+**Extras** (Screenshots con gowitness, al final de todo). Dentro de la tarjeta de nmap,
+están los perfiles `quick`, `hosts`, `deep`, `service`, `full` y `custom`, puertos, timing
+(`-T0`…`-T5`), timeouts general y por host, todas las banderas de nmap-atlas agrupadas por técnica,
+servicios/SO, descubrimiento/puertos y DNS/red/salida. Para reducir la altura, los scripts NSE van
+apilados debajo de **Servicios y sistema operativo** y **DNS, red y salida** debajo de
+**Descubrimiento y puertos**, compartiendo cada pareja el mismo ancho que los otros grupos. Los
+campos de zombie (`-sI`) y relay (`-b`) solo aparecen al marcar esas opciones. Dentro del grupo de
+scripts, cada NSE se elige con checkbox y un filtro por nombre, categoría o descripción; `-sC` y
+`--script=` son alternativas. El campo **Comando** se
+reconstruye en tiempo real a medida que se marcan opciones y muestra el comando final, sin `-oN`.
+Las capturas se gestionan desde el módulo `gowitness` de **Extras**, no desde nmap.
 Al pasar el ratón (o al enfocar con el teclado) cada módulo muestra una descripción de qué
 hace, basada en los repositorios originales de las herramientas, y una indicación de su
 velocidad con un color distinto para cada categoría: **rápido** (verde), **normal** (rosa),
@@ -122,8 +135,9 @@ La clasificación actual es: `cero`, `analyticsrelationships`, `subfinder`, `ass
 a crt.sh y respuesta del servidor WHOIS respectivamente);
 `Sublist3r` lento (consulta a varios motores con esperas); `katana` extremadamente lento (crawling);
 `gau` varía según cuántas URLs históricas haya en cada proveedor;
-`reconftw` extremadamente lento (framework completo); `gowitness` extremadamente lento
-(capturas full-page de todos los hosts hallados); y
+`reconftw` extremadamente lento (framework completo); `nmap` varía según el perfil, los puertos
+y el tamaño de la red; `gowitness` extremadamente lento (capturas full-page de todos los hosts
+hallados); y
 `alterx + dnsx` y `crt.sh + httpx` varían según los subdominios semilla, las pasadas iterativas
 o cuántos hosts haya que probar.
 
@@ -144,7 +158,8 @@ disponible). Durante un lanzamiento el nodo
 activo se resalta y su conector se anima; los ya terminados se marcan en verde. `alterx + dnsx`
 va al final del reconocimiento horizontal porque parte de los subdominios encontrados por los
 demás módulos; el reconocimiento vertical (`dig` y `whois`) se ejecuta después de todo el
-horizontal, tanto en el esquema como en la cola real enviada a `/api/scan`.
+horizontal y `nmap` va después del vertical y antes de `gowitness`, tanto en el esquema como en la
+cola real enviada a `/api/scan`.
 
 El módulo `shuffledns` ejecuta:
 
@@ -250,6 +265,46 @@ El módulo ejecuta ese comando desde `~/reconftw` y lee la carpeta que ReconFTW 
 `webs/webs_all.txt` y `webs/url_extract.txt`, deduplicadas y conservadas tal cual en el caso de
 las URLs; todo se guarda en `data/reconftw-output.txt`.
 
+### nmap
+
+- [Repositorio de referencia de las opciones](https://github.com/nmap-atlas/nmap-atlas)
+
+Acepta como objetivo nombres de host, IP, CIDR, rangos y listas separadas por comas. Los perfiles
+son los mismos de nmap-atlas:
+
+| Perfil | Banderas |
+| --- | --- |
+| `quick` | `-F --open` |
+| `hosts` | `-sn -n --max-retries=1` |
+| `deep` | `-sn -PR -PE -PP -PM -PS80,443,5223 -PA80,443 -PU5353,1900 -n --max-retries=2` |
+| `service` | `-sV -sC --open` (por defecto) |
+| `full` | `-sV -sC -O -p-` |
+| `custom` | sin banderas de perfil; las elige el usuario |
+
+El comando se construye con una allowlist y se pasa a `Bun.spawn` como array, sin shell:
+
+```sh
+nmap -sV -sC --open -T4 -oX - -oN <temporal>/nmap.nmap <target>
+```
+
+El campo **Comando** del formulario se actualiza en tiempo real y omite `-oN`. El timeout general
+mata el proceso y el de host se pasa como
+`--host-timeout`. Se aplican las exclusividades del formulario (una sola técnica TCP, `-sU` frente
+a `-sO`, `-sn`/`-sL` sin escaneo de puertos, `-n` frente a `-R`, `-Pn` sin sondas de descubrimiento,
+`-p-` se descarta si hay puertos concretos y `-sL` conserva solo `-n`/`-R`/`-6`). El XML se lee de
+stdout y la salida normal se guarda en un temporal; se guarda un JSONL en
+`data/nmap-output.txt` con una línea `summary`, una por `host` y una `raw` con `-oN`.
+
+La visualización **Informe** es escrita, sin nodos ni grafos, y no incluye el resumen del escaneo
+ni la salida raw: esa información queda únicamente en la vista **Raw**. Los resultados se reparten
+en secciones propias, como **Dominios** o **Subdominios**: **IPs** muestra una ficha por host con
+direcciones, nombres, estado, scripts del host, SO, CPE y traceroute; **Puertos** muestra una tabla
+por host con las columnas Puerto, Estado, Servicio, Producto/versión y Motivo, y cada puerto se abre
+de forma individual (cerrado por defecto) para ver su detalle (servicio, producto, versión, motivo
+y scripts NSE); los recuentos agregados de puertos (por ejemplo, `976 puertos filtered`) también van
+en esta sección, no en **IPs**. La vista **Raw** incluye el comando, el resumen, los hosts y la salida
+`-oN`.
+
 ### gowitness
 
 - [Repositorio](https://github.com/sensepost/gowitness)
@@ -316,9 +371,9 @@ target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
 `analyticsrelationships`, `cero`, `dig`,
 `whois` y `katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs,
 `Reverse WHOIS` → `reversewhois`, `RIPE` → `ripe`, `reconftw` → subdominios y URLs y
-`gowitness` → `screenshot`) y se guarda en
+`gowitness` → `screenshot`, `nmap` → `nmap`) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
-`domain`, `subdomain`, `url`, `reversewhois`, `ripe` o `screenshot` (las URLs conservan mayúsculas,
+`domain`, `subdomain`, `url`, `reversewhois`, `ripe`, `screenshot` o `nmap` (las URLs conservan mayúsculas,
 query y fragmentos). En
 `/resultados` aparece una entrada por lanzamiento (target y hora) con el informe total de todos
 sus módulos: `Tiempo total` (suma de lo que tardó cada módulo), recuento de
@@ -346,7 +401,7 @@ un bloque por herramienta en orden de ejecución (`id ASC`), con `Dominios:`, `S
 poder compartirlo; los textos se construyen con `textContent`, sin inyectar HTML.
 La wordlist por defecto es `wordlist.txt` (editable). Requiere `shuffledns`, `massdns`,
 `subfinder`, `assetfinder`, `Sublist3r`, `analyticsrelationships`, `cero`, `dig`, `whois`, `katana`,
-`gau`, `gowitness`, `unfurl`, `alterx`, `dnsx`, `crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y
+`gau`, `gowitness`, `nmap`, `unfurl`, `alterx`, `dnsx`, `crt.sh`, `httpx`, `ctfr`, Python 3 con `requests` y
 ReconFTW clonado en `~/reconftw`. Cada uno
 se instala desde **Configuración → Módulos**; los que necesitan sudo muestran ahí sus comandos.
 
