@@ -128,6 +128,21 @@ export function getHostsByGroup(groupId: string): string[] {
   return (selectHostsByGroup.all(groupId) as { value: string }[]).map((row) => row.value);
 }
 
+const selectResultsByGroupType = db.prepare(`
+  SELECT DISTINCT r.value
+  FROM scan_results r
+  JOIN scans s ON s.id = r.scan_id
+  WHERE s.scan_group_id = ? AND r.type = ?
+  ORDER BY r.value
+`);
+
+/** Resultados de un tipo ya guardados en el mismo lanzamiento. */
+export function getResultsByGroupType(groupId: string, type: ResultType): string[] {
+  return (selectResultsByGroupType.all(groupId, type) as { value: string }[]).map(
+    (row) => row.value
+  );
+}
+
 export type { ResultType } from "./classify";
 export type GroupedResults = Record<ResultType, string[]>;
 export type RunStatus = "running" | "done" | "error";
@@ -248,7 +263,7 @@ const deleteAllRunRows = db.prepare("DELETE FROM scan_runs");
 function groupedResults(scanId: number): GroupedResults {
   const rows = selectResults.all(scanId) as ResultRow[];
   const grouped: GroupedResults = {
-    domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [],
+    domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
   };
   for (const row of rows) {
     // Enlaces guardados antes de tener sección propia se reubican aquí.
@@ -305,7 +320,8 @@ export function saveScan(
   results: string[],
   groupId?: string,
   durationMs = 0,
-  error = ""
+  error = "",
+  extra?: Partial<Record<ResultType, string[]>>
 ): Scan {
   const group = groupId?.trim() || `scan-${crypto.randomUUID()}`;
   const id = Number(
@@ -317,6 +333,8 @@ export function saveScan(
       const trimmed = value.trim();
       const fixedType = moduleType === "reversewhois" || moduleType === "ripe"
         || moduleType === "screenshot" || moduleType === "nmap" || moduleType === "firebase"
+        || moduleType === "ip" || moduleType === "asn" || moduleType === "iprange"
+        || moduleType === "whois"
         ? moduleType
         : null;
       const type = fixedType ?? classifyResult(trimmed, target);
@@ -324,6 +342,12 @@ export function saveScan(
         ? trimmed.toLowerCase()
         : trimmed;
       insertScanResult.run(id, type, finding);
+    }
+    for (const [type, values] of Object.entries(extra ?? {}) as [ResultType, string[]][]) {
+      for (const value of values ?? []) {
+        const trimmed = value.trim();
+        if (trimmed) insertScanResult.run(id, type, trimmed);
+      }
     }
   });
   storeResults();
@@ -354,7 +378,7 @@ export function getScanGroups(): ScanGroup[] {
       error: data.error,
       modules: [...data.modules],
       results: {
-        domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [],
+        domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
       },
     });
     fromRun.add(data.id);
@@ -374,7 +398,7 @@ export function getScanGroups(): ScanGroup[] {
         error: "",
         modules: [],
         results: {
-          domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [],
+          domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
         },
       };
       groups.set(id, group);
@@ -403,11 +427,15 @@ export function getScanGroups(): ScanGroup[] {
         screenshot: new Set<string>(),
         nmap: new Set<string>(),
         firebase: new Set<string>(),
+        ip: new Set<string>(),
+        asn: new Set<string>(),
+        iprange: new Set<string>(),
+        whois: new Set<string>(),
       };
       seen.set(id, types);
     }
     const results = groupedResults(row.id);
-    for (const type of ["domain", "subdomain", "url", "reversewhois", "ripe", "screenshot", "nmap", "firebase"] as ResultType[]) {
+    for (const type of ["domain", "subdomain", "url", "reversewhois", "ripe", "screenshot", "nmap", "firebase", "ip", "asn", "iprange", "whois"] as ResultType[]) {
       for (const value of results[type]) {
         if (types[type].has(value)) continue;
         types[type].add(value);

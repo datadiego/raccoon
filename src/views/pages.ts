@@ -956,8 +956,23 @@ function layout(active: string, content: string): string {
         return sections;
       }
 
+      function asnValues(values) {
+        const found = [];
+        for (const value of values || []) {
+          for (const match of String(value).match(/\\bAS\\d+\\b/gi) || []) {
+            found.push(match.toUpperCase());
+          }
+        }
+        return [...new Set(found)];
+      }
+
       function buildResultsOutput(values, type) {
         if (type === "firebase") return buildFirebaseOutput(values);
+        if (type === "asn") {
+          const output = document.createElement("pre");
+          output.textContent = asnValues(values).join("\\n");
+          return output;
+        }
         if (type === "screenshot") {
           const list = document.createElement("div");
           list.className = "screenshot-list";
@@ -1173,6 +1188,9 @@ function scanScript(): string {
     ctfr: { label: "ctfr", subtitle: "crt.sh HTTPS", kind: "subdomain" },
     analyticsrelationships: { label: "analyticsrelationships", subtitle: "ID de Analytics", kind: "domain" },
     dig: { label: "dig", subtitle: "registros DNS", kind: "dns" },
+    digip: { label: "IP", subtitle: "direcciones IP", kind: "ip" },
+    asn: { label: "ASN", subtitle: "sistema autónomo", kind: "whois" },
+    ipranges: { label: "Rangos IP", subtitle: "CIDR de los ASN", kind: "ip" },
     whois: { label: "whois", subtitle: "datos de registro", kind: "whois" },
     cero: { label: "cero", subtitle: "certificados TLS", kind: "domain" },
     katana: { label: "katana", subtitle: "crawl + URLs", kind: "crawler" },
@@ -1219,6 +1237,15 @@ function scanScript(): string {
       { tag: "path", d: "M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" },
       { tag: "path", d: "M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" },
     ],
+    ip: [
+      { tag: "rect", x: 3, y: 4, width: 18, height: 7, rx: 1.5 },
+      { tag: "path", d: "M6 7.5h.01" },
+      { tag: "path", d: "M6 12v8" },
+      { tag: "path", d: "M18 12v8" },
+      { tag: "path", d: "M6 17h12" },
+      { tag: "circle", cx: 6, cy: 20, r: 1 },
+      { tag: "circle", cx: 18, cy: 20, r: 1 },
+    ],
     whois: [
       { tag: "path", d: "M6 3h8l4 4v14H6z" },
       { tag: "path", d: "M14 3v4h4" },
@@ -1258,18 +1285,22 @@ function scanScript(): string {
   function executionOrder() {
     const selected = availableModules(document).filter((checkbox) => checkbox.checked)
       .map((checkbox) => checkbox.value);
-    const vertical = new Set(["dig", "whois"]);
+    const vertical = new Set();
     const nmapSet = new Set(["nmap"]);
     const extras = new Set(["burningbase"]);
     const last = new Set(["gowitness"]);
+    const dnsIp = ["dig", "whois", "digip", "reversewhois", "ripe", "asn", "ipranges"];
+    const dnsIpSet = new Set(dnsIp);
     const horizontal = selected.filter(
       (module) => !vertical.has(module) && !nmapSet.has(module)
         && !extras.has(module) && !last.has(module)
     );
-    // Horizontal, alterx, vertical, nmap, extras y, al final, gowitness.
+    const rest = horizontal.filter((module) => !dnsIpSet.has(module));
+    // DNS + IP, resto horizontal, alterx, vertical, nmap, extras y, al final, gowitness.
     return [
-      ...horizontal.filter((module) => module !== "alterx"),
-      ...horizontal.filter((module) => module === "alterx"),
+      ...dnsIp.filter((module) => horizontal.includes(module)),
+      ...rest.filter((module) => module !== "alterx"),
+      ...rest.filter((module) => module === "alterx"),
       ...selected.filter((module) => vertical.has(module)),
       ...selected.filter((module) => nmapSet.has(module)),
       ...selected.filter((module) => extras.has(module)),
@@ -1658,6 +1689,10 @@ function scanScript(): string {
     const sections = [];
     if (results.domain.length) sections.push("Dominios:\\n" + results.domain.join("\\n"));
     if (results.subdomain.length) sections.push("Subdominios:\\n" + results.subdomain.join("\\n"));
+    if (results.ip?.length) sections.push("Direcciones IP:\\n" + results.ip.join("\\n"));
+    if (results.asn?.length) sections.push("ASN:\\n" + asnValues(results.asn).join("\\n"));
+    if (results.iprange?.length) sections.push("Rangos IP:\\n" + results.iprange.join("\\n"));
+    if (results.whois?.length) sections.push("WHOIS:\\n" + results.whois.join("\\n"));
     if (results.url.length) sections.push("URLs:\\n" + results.url.join("\\n"));
     if (results.reversewhois?.length) {
       sections.push("Reverse Whois:\\n" + results.reversewhois.map(() => "ViewDNS").join("\\n"));
@@ -1886,8 +1921,19 @@ export async function scanPage(): Promise<string> {
         </div>
         ${await moduleCheckbox("analyticsrelationships", "analyticsrelationships", "Extrae el ID de Google Analytics del objetivo y busca otros dominios y subdominios que compartan ese mismo ID.", "rápido")}
         ${await moduleCheckbox("cero", "cero", "Se conecta por TLS al objetivo y extrae dominios de sus certificados; descarta wildcards, IPs y nombres inválidos.", "rápido")}
+      </div>
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
+          <h3>DNS + IP</h3>
+          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+        </div>
+        ${await moduleCheckbox("dig", "dig", "Consulta con dig los registros CNAME, MX, NS y SOA del objetivo y recoge los nombres de host que aparecen en ellos.", "rápido")}
+        ${await moduleCheckbox("whois", "whois", "Consulta el registro WHOIS del objetivo, extrae los servidores de nombres y el WHOIS de referencia para encontrar dominios relacionados y muestra en su propia sección los datos del registro (registrador, fechas, estados, contactos de abuso, DNSSEC, etc.).", "normal")}
+        ${await moduleCheckbox("digip", "IP", "Obtiene la dirección IP del dominio con dig +short y la muestra en una sección propia de direcciones IP. Es una consulta DNS directa.", "rápido")}
         ${await moduleCheckbox("reversewhois", "Reverse WHOIS", "Genera el enlace de Reverse WHOIS de ViewDNS con el nombre principal del objetivo, sin www, subdominios ni TLD (https://viewdns.info/reversewhois/). No consulta la web: muestra el enlace como ViewDNS en su propia sección para abrir y ver otros dominios registrados con los mismos datos.", "rápido")}
         ${await moduleCheckbox("ripe", "RIPE", "Genera la consulta de la base de datos de RIPE (https://apps.db.ripe.net) con el nombre principal del objetivo, sin www, subdominios ni TLD. No consulta la web: muestra el enlace como ripe.net en su propia sección para abrir y revisar los objetos registrados.", "rápido")}
+        ${await moduleCheckbox("asn", "ASN", "Obtiene las IPs del objetivo con dig +short, consulta el whois de cada una y extrae las líneas con número de sistema autónomo (AS).", "normal")}
+        ${await moduleCheckbox("ipranges", "Rangos IP", "Obtiene el ASN de las IPs, consulta RADB con -i origin y extrae los rangos IPv4 en CIDR; también recoge los rangos que devuelve whois -b de cada IP.", "normal")}
       </div>
       <div class="module-group" data-module-section>
         <div class="module-group-head">
@@ -1907,16 +1953,8 @@ export async function scanPage(): Promise<string> {
     </div>
   </details>
   <details class="module-category" open>
-    <summary>Reconocimiento vertical <span class="module-category-note">DNS, puertos, servicios y sistemas</span></summary>
+    <summary>Reconocimiento vertical <span class="module-category-note">puertos, servicios y sistemas</span></summary>
     <div class="module-grid">
-      <div class="module-group" data-module-section>
-        <div class="module-group-head">
-          <h3>DNS</h3>
-          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
-        </div>
-        ${await moduleCheckbox("dig", "dig", "Consulta con dig los registros CNAME, MX, NS y SOA del objetivo y recoge los nombres de host que aparecen en ellos.", "rápido")}
-        ${await moduleCheckbox("whois", "whois", "Consulta el registro WHOIS del objetivo y extrae los servidores de nombres y el WHOIS de referencia; útil para encontrar otros dominios relacionados.", "normal")}
-      </div>
     </div>
     <div class="module-grid">
       <div class="module-group" data-module-section>
@@ -2191,7 +2229,7 @@ function resultadosScript(): string {
 
       let found = false;
       for (const [type, title] of [
-        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"], ["firebase", "Firebase"]
+        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["ip", "Direcciones IP"], ["asn", "ASN"], ["iprange", "Rangos IP"], ["whois", "WHOIS"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"], ["firebase", "Firebase"]
       ]) {
         const values = scan.results[type];
         if (!values.length) continue;
@@ -2368,6 +2406,10 @@ function resultadoScript(): string {
     const sections = [];
     if (results.domain.length) sections.push("Dominios:\\n" + results.domain.join("\\n"));
     if (results.subdomain.length) sections.push("Subdominios:\\n" + results.subdomain.join("\\n"));
+    if (results.ip?.length) sections.push("Direcciones IP:\\n" + results.ip.join("\\n"));
+    if (results.asn?.length) sections.push("ASN:\\n" + asnValues(results.asn).join("\\n"));
+    if (results.iprange?.length) sections.push("Rangos IP:\\n" + results.iprange.join("\\n"));
+    if (results.whois?.length) sections.push("WHOIS:\\n" + results.whois.join("\\n"));
     if (results.url.length) sections.push("URLs:\\n" + results.url.join("\\n"));
     if (results.reversewhois?.length) {
       sections.push("Reverse Whois:\\n" + results.reversewhois.map(() => "ViewDNS").join("\\n"));
@@ -2431,7 +2473,7 @@ function resultadoScript(): string {
     informePanel.append(duration, total);
 
     for (const [type, title] of [
-      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"], ["firebase", "Firebase"]
+      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["ip", "Direcciones IP"], ["asn", "ASN"], ["iprange", "Rangos IP"], ["whois", "WHOIS"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"], ["firebase", "Firebase"]
     ]) {
       const values = report.results[type];
       if (!values.length) continue;
@@ -2462,6 +2504,10 @@ function resultadoScript(): string {
       informePanel.append(section);
     }
     if (!report.error && !report.results.domain.length && !report.results.subdomain.length
+      && !report.results.ip?.length
+      && !report.results.asn?.length
+      && !report.results.iprange?.length
+      && !report.results.whois?.length
       && !report.results.url.length && !report.results.reversewhois.length
       && !report.results.ripe.length && !report.results.screenshot.length
       && !report.results.firebase?.length
@@ -2509,7 +2555,11 @@ function resultadoScript(): string {
       meta.className = "raw-tool-meta";
       const count = scan.results.domain.length + scan.results.subdomain.length
         + (scan.results.nmap?.length || 0)
-        + (scan.results.firebase?.length || 0);
+        + (scan.results.firebase?.length || 0)
+        + (scan.results.ip?.length || 0)
+        + (scan.results.asn?.length || 0)
+        + (scan.results.iprange?.length || 0)
+        + (scan.results.whois?.length || 0);
       meta.textContent = count + " resultados · " + formatDuration(scan.duration_ms);
       const copy = document.createElement("button");
       copy.className = "btn btn-sm btn-ghost";

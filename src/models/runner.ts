@@ -42,15 +42,19 @@ export function startScan(
 
         // Un módulo que falla se anota y se guarda, pero no impide continuar la cola.
         try {
-          const findings = await definition.run(target, id, options[module]);
+          const output = await definition.run(target, id, options[module]);
           if (cancelled.has(id)) return;
+          const findings = Array.isArray(output) ? output : output.results;
+          const extra = Array.isArray(output) ? undefined : output.extra;
           saveScan(
             target,
             module,
             definition.resultType,
             findings,
             id,
-            Math.round(performance.now() - moduleStarted)
+            Math.round(performance.now() - moduleStarted),
+            "",
+            extra
           );
         } catch (error) {
           if (cancelled.has(id)) return;

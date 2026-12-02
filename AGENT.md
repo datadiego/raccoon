@@ -97,10 +97,15 @@ Los servidores dns validos deben almacenarse en sqlite.
   `Sublist3r` → `subdomain`, `reversewhois` → `reversewhois`, `ripe` → `ripe`,
   `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
-  `dig` → `domain`, `whois` → `domain`, `katana` → `domain` (y además URLs del crawl),
-  `gau` → `url`, `reconftw` → `subdomain` (y además URLs), `nmap` → `nmap`,
-  `burningbase` → `firebase` y `gowitness` → `screenshot` (`saveScan` clasifica cada hallazgo salvo
-  los tipos fijos, que ahora incluyen `nmap` y `firebase`).
+  `dig` → `domain`, `whois` → `domain` (y además el registro como `whois`), `katana` → `domain`
+  (y además URLs del crawl), `gau` → `url`, `reconftw` → `subdomain` (y además URLs),
+  `nmap` → `nmap`, `burningbase` → `firebase` y `gowitness` → `screenshot` (`saveScan` clasifica
+  cada hallazgo salvo los tipos fijos, que incluyen `nmap`, `firebase`, `ip`, `asn`, `iprange` y
+  `whois`).
+- Un módulo puede devolver `string[]` o `{ results, extra }` (`ModuleOutput`). `runner.ts` guarda
+  `results` con el `resultType` del módulo y cada entrada de `extra` con su propio tipo dentro de la
+  misma fila de `scans`; así `whois` conserva los dominios y añade el registro en `scan_results`
+  sin duplicar la ejecución del binario.
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
@@ -124,8 +129,7 @@ Los servidores dns validos deben almacenarse en sqlite.
   `http(s)` con `new URL` y las conserva tal cual (query y fragmentos incluidos). Todo se guarda
   en `data/reconftw-output.txt`. El tooltip y el README incluyen el aviso exacto del modo activo.
 - `gowitness` se ejecuta siempre el último (`lastModules` en backend y `executionOrder()` en el
-  frontend), en el bloque **Extras → Screenshots**, separado del reconocimiento horizontal y
-  vertical. `runGowitness(target, groupId)` recibe el `groupId` desde `runner.ts` y construye los
+  frontend), en el bloque **Extras → Screenshots**, separado del resto de módulos. `runGowitness(target, groupId)` recibe el `groupId` desde `runner.ts` y construye los
   hosts con `getHostsByGroup()` (tipos `domain` y `subdomain` del lanzamiento) más el objetivo,
   normalizando wildcards y deduplicando. Escribe `https://<host>` en un archivo temporal y lanza
   `gowitness scan file -f <archivo> --no-http --port 0 --screenshot-fullpage --screenshot-format png
@@ -202,7 +206,7 @@ Los servidores dns validos deben almacenarse en sqlite.
   con `encodeURIComponent` y lo guarda en `data/reversewhois-output.txt`. `runRipe()` construye
   `https://apps.db.ripe.net/db-web-ui/query?bflag=false&dflag=false&rflag=true&searchtext=<nombre>&source=RIPE`
   y lo guarda en `data/ripe-output.txt`. Cada uno devuelve su URL como único hallazgo, declara un
-  `resultType` propio (`reversewhois` / `ripe`), checkbox en Dominios, icono `whois` y tooltip
+  `resultType` propio (`reversewhois` / `ripe`), checkbox en DNS + IP, icono `whois` y tooltip
   `rápido`. `saveScan()` guarda esos tipos directamente (no los clasifica como URL) y
   `groupedResults()` reubica enlaces antiguos guardados como `url`. En los informes tienen secciones
   propias, **Reverse Whois** y **RIPE**: `buildResultsOutput()` (definida en el script compartido de
@@ -225,13 +229,14 @@ Los servidores dns validos deben almacenarse en sqlite.
   ejecutable en `~/go/bin/ctfr`). El script imprime una cabecera ASCII y líneas
   `[-] <subdominio>`; el módulo filtra esas líneas, quita el prefijo `*.`, deduplica y guarda
   en `data/ctfr-output.txt`. Consulta solo crt.sh, sin wordlist ni fuerza bruta.
-- En `/scan`, el módulo `alterx` se reordena al final del reconocimiento horizontal aunque esté
-  marcado antes que otros, para que parta de todos los subdominios disponibles. Los módulos de
-  reconocimiento vertical (`dig` y `whois`) van después de todo el horizontal y `nmap` va después
-  de ellos, antes de las capturas. El frontend
-  (`executionOrder()`) y el backend (`orderModules()` en `src/models/scan.ts`, aplicada en
-  `controllers/scan.ts` antes de `startScan`) usan la misma preferencia para que el esquema y la
-  cola real coincidan incluso si se envían módulos desordenados a `/api/scan`.
+- En `/scan`, los módulos de **DNS + IP** (`dig`, `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN` y
+  `Rangos IP`) se ejecutan primero, en ese orden, antes del resto del reconocimiento horizontal.
+  `alterx` se reordena al final del horizontal aunque esté marcado antes que otros, para que parta
+  de todos los subdominios disponibles, y `nmap` va después de todo el horizontal, antes de las
+  capturas. El frontend (`executionOrder()`) y el backend (`orderModules()` en
+  `src/models/scan.ts`, aplicada en `controllers/scan.ts` antes de `startScan`) usan la misma
+  preferencia (`dnsIpModules`) para que el esquema y la cola real coincidan incluso si se envían
+  módulos desordenados a `/api/scan`.
 - `/scan` muestra un panel **Orden de ejecución** con nodos inspirados en el
   `EntityNodeView.tsx`/`styles.css` de nmap-atlas (sin React Flow): superficie con gradiente,
   borde `${surface-3}`, radio 11 px, icono cuadrado de 32 px con badge DM Mono y estados
@@ -239,8 +244,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   `createElementNS` a partir de `flowIconShapes`: árbol de nodos para subdominios, globo para
   dominios, araña para crawlers (`katana` y `gau` usan `kind: "crawler"` y el color `--blue`) y
   escudo para `reconftw` (`kind: "suite"`, amarillo). `executionOrder()` deriva la cola de los
-  checkboxes, mueve `alterx` al final del horizontal y deja `dig`/`whois` al final de todo;
-  el envío usa esa misma función para no duplicar la lógica. `renderFlow()` construye los nodos
+  checkboxes, pone primero los módulos de DNS + IP, mueve `alterx` al final del horizontal y deja
+  `gowitness` al final de todo; el envío usa esa misma función para no duplicar la lógica. `renderFlow()` construye los nodos
   y las flechas con `createElement`/`textContent`, numera cada paso y marca el módulo actual con
   el conector animado. `flowColumns()` elige 4/3/2/1 columnas según `flow.clientWidth`; todas
   las filas van de izquierda a derecha (`.flow-row`, sin `row-reverse`) con flechas `--right`.
@@ -331,15 +336,17 @@ Los servidores dns validos deben almacenarse en sqlite.
   llama a `preventDefault()` y `stopPropagation()` para no plegar el bloque. Todo se construye
   con `replaceChildren`/`textContent`, sin inyectar HTML. La vista sigue recargando cada 1,5 s
   mientras `report.status === "running"`.
-- Los módulos se agrupan en seis secciones en `/scan` (Subdominios, Dominios, DNS con `dig` y
-  `whois`, Crawlers con `katana` y `gau`, Integral con `reconftw` y Screenshots con `gowitness`),
+- Los módulos se agrupan en seis secciones en `/scan` (Subdominios, Dominios, DNS + IP con `dig`,
+  `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN` y `Rangos IP`, Crawlers con `katana` y `gau`,
+  Integral con `reconftw` y Screenshots con `gowitness`),
   cada una con un botón **Seleccionar todos** junto a su título, salvo **Puertos y servicios**, que
   solo contiene Nmap y por eso no lo lleva; el botón global se llama
   **Escaneo completo**. Las secciones se envuelven en tres
-  `<details class="module-category" open>`: **Reconocimiento horizontal** conserva Subdominios,
-  Dominios, Crawlers e Integral; **Reconocimiento vertical** contiene DNS (`dig`/`whois`) y debajo
-  la tarjeta **Puertos y servicios** con Nmap y sus opciones; y **Extras** contiene
-  Screenshots, que se ejecuta al final de todo. Todos arrancan abiertos y el chevron se dibuja con
+  `<details class="module-category" open>`: **Reconocimiento horizontal** contiene Subdominios,
+  Dominios, DNS + IP (`dig`, `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN` y `Rangos IP`),
+  Crawlers e Integral; **Reconocimiento vertical** contiene la tarjeta **Puertos y servicios** con
+  Nmap y sus opciones; y **Extras**
+  contiene Screenshots, que se ejecuta al final de todo. Todos arrancan abiertos y el chevron se dibuja con
   `::before` ocultando el marker nativo. Los checkboxes nacen marcados solo si
   sus binarios están disponibles: `missingBinaries()` es `async`, usa `Bun.which` sobre
   `moduleBinaries` y, si falla, comprueba con `test -x` en `GOBIN`, `GOPATH/bin`, `~/go/bin` y
@@ -370,9 +377,10 @@ Los servidores dns validos deben almacenarse en sqlite.
   `rápido` → `--speed-fast` (#8ec07c), `normal` → `--speed-normal` (#d3869b),
   `lento` → `--speed-slow` (#fabd2f), `extremadamente lento` → `--speed-very-slow` (#fb4934)
   y `varía dependiendo del sitio` → `--speed-varies` (#83a598).
-- Clasificación: `cero`, `analyticsrelationships`, `subfinder`, `assetfinder` y `dig` rápidos
-  (fuentes pasivas o consultas breves), `shuffledns` y `ctfr` normales (fuerza bruta DNS sobre una
-  wordlist pequeña y consulta a crt.sh), `Sublist3r` lento (varios motores con esperas),
+- Clasificación: `cero`, `analyticsrelationships`, `subfinder`, `assetfinder`, `dig` e `IP`
+  rápidos (fuentes pasivas o consultas breves), `shuffledns`, `ctfr`, `ASN` y `Rangos IP` normales
+  (fuerza bruta DNS sobre una wordlist pequeña, consulta a crt.sh, una consulta whois por IP y
+  consultas adicionales a RADB/RIPE), `Sublist3r` lento (varios motores con esperas),
   `katana` extremadamente lento (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya
   en cada proveedor, `reconftw` extremadamente lento (framework completo) y `gowitness`
   extremadamente lento (capturas full-page de todos los hosts del lanzamiento);
@@ -384,11 +392,47 @@ Los servidores dns validos deben almacenarse en sqlite.
 - `analyticsrelationships` usa `--url https://<target> --chain-mode` y filtra avisos/ANSI.
 - `dig` ejecuta cuatro consultas `dig +short <target> CNAME|MX|NS|SOA` sin shell. Un helper
   `hostnamesFromOutput()` limpia ANSI, parte por espacios, quita el punto final y los wildcards,
-  descarta IPs y deduplica; guarda los nombres en `data/dig-output.txt`. `whois` ejecuta
-  `whois <target>`, filtra las líneas `Name Server`, `Registrar WHOIS Server`, `Whois Server` y
-  `ReferralServer`, quita prefijos `whois://`/`rwhois://` y puertos, reutiliza el mismo helper y
-  guarda en `data/whois-output.txt`. Ambos declaran `resultType: "domain"` y sus binarios se
-  comprueban con `Bun.which`.
+  descarta IPs y deduplica; guarda los nombres en `data/dig-output.txt`.
+- `digip` (etiqueta **IP**, en **Reconocimiento horizontal → DNS + IP**) ejecuta `dig +short
+  <target>`, valida cada línea como IPv4
+  (cuatro octetos entre 0 y 255) o IPv6 (solo hexadecimal y `:`) y deduplica; guarda en
+  `data/digip-output.txt`. Declara `resultType: "ip"`, su sección propia es **Direcciones IP** y
+  comparte el binario `dig` mediante `moduleBinaries.digip = ["dig"]`; no está en `moduleOrder`
+  porque no se instala por separado ni forma parte de `verticalModules`.
+- `whois` ejecuta `whois <target>`, filtra las líneas `Name Server`/`Nameserver`/`Nserver`,
+  `Registrar WHOIS Server`, `Whois Server` y `ReferralServer`, quita prefijos `whois://`/`rwhois://`
+  y puertos, reutiliza el mismo helper y guarda esos dominios en la sección **Dominios**.
+  `whoisRecordValues()` recorre el registro y conserva solo los campos conocidos (dominio, registry
+  ID, registrador, URL, fechas, estados, IANA, contactos de abuso, DNSSEC, nameservers, campos de
+  RIR como `inetnum`/`netname`/`abuse-mailbox`, etc.); descarta avisos legales y comentarios `%`/`#`.
+  Devuelve `{ results, extra: { whois: record } }`, así el registro se guarda con el tipo `whois` y
+  se muestra en su propia sección **WHOIS**. `data/whois-output.txt` incluye dominios y registro.
+  `dig` y `whois` declaran `resultType: "domain"` y sus binarios se comprueban con `Bun.which`.
+- `capture()` separa la ejecución de `execute()` y de `whoisOutput()`: whois puede terminar con
+  código distinto de 0 tras cerrar la conexión (`fgets: Conexión reinicializada por la máquina
+  remota`) aunque stdout ya tenga el registro. `whoisOutput()` acepta esa salida y solo lanza
+  error si stdout está vacío; lo usan `whois`, `asn` e `ipranges`. Así el informe muestra los
+  resultados en lugar de marcar el módulo como fallido por un aviso del cliente.
+- `asn` (etiqueta **ASN**, en **DNS + IP** dentro del reconocimiento horizontal) reutiliza
+  `resolveIps()` —el helper de `digip`— para obtener las IPs del objetivo, ejecuta
+  `whois <ip>` para cada una con `Bun.spawn` y `asnValues()` deja solo los identificadores
+  `AS<dígitos>` (sin `origin:` ni otros prefijos), deduplicados. Declara `resultType: "asn"`, su
+  sección propia es
+  **ASN** y guarda en `data/asn-output.txt`. El script compartido normaliza también los informes
+  antiguos con `asnValues()` antes de pintar la sección. Usa `moduleBinaries.asn = ["dig", "whois"]`
+  y no está
+  en `moduleOrder` porque no se instala por separado. Si no hay IPs devuelve una lista vacía; si
+  todas las consultas whois fallan, propaga el primer error.
+- `ipranges` (etiqueta **Rangos IP**, en **DNS + IP** dentro del reconocimiento horizontal) obtiene las
+  IPs con `resolveIps()` y los ASN con `getResultsByGroupType(groupId, "asn")` si el módulo ASN ya
+  se ejecutó en ese lanzamiento; si no hay ASN guardados, ejecuta `whois <ip>` y los extrae con
+  `asnValues()`. Después lanza `whois -h whois.radb.net -- "-i origin AS<ASN>"` por cada ASN y
+  `whois -b <ip>` por cada IP. `ipv4Ranges()` valida y deduplica los CIDR IPv4 de ambas fuentes. Declara
+  `resultType: "iprange"`, su sección propia es **Rangos IP** y guarda en
+  `data/ipranges-output.txt`. Usa `moduleBinaries.ipranges = ["dig", "whois"]` y no está en
+  `moduleOrder` porque no se instala por separado. No depende de ASN: es autónomo y solo reutiliza
+  los ASN del grupo como optimización. `waitAll()` tolera fallos parciales de whois y solo propaga
+  un error si ninguna consulta devuelve datos.
 - La instalación ya no depende de un script que instala todo: `src/models/installer.ts` define
   recetas por herramienta (`installSteps`) con comandos fijos ejecutados con `Bun.spawn` sin shell.
   `POST /api/install/:module` valida el nombre contra esa whitelist y devuelve un resumen de los

@@ -6,7 +6,11 @@ export type ResultType =
   | "ripe"
   | "screenshot"
   | "nmap"
-  | "firebase";
+  | "firebase"
+  | "ip"
+  | "asn"
+  | "iprange"
+  | "whois";
 
 function isHttpUrl(value: string): boolean {
   if (!/^https?:\/\//i.test(value)) return false;

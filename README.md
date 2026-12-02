@@ -114,9 +114,10 @@ módulos disponibles aparecen marcados por defecto; los que faltan se muestran e
 pueden marcar (el tooltip indica qué binario o ruta falta). La comprobación cubre tanto binarios
 del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`. Los grupos se organizan en tres
 bloques colapsables, abiertos por defecto: **Reconocimiento horizontal** (Subdominios, Dominios,
-Crawlers e Integral), **Reconocimiento vertical** (DNS con `dig`/`whois` y, debajo, la tarjeta
-**Puertos y servicios** con Nmap; al tener un solo módulo, no lleva botón **Seleccionar todos**) y
-**Extras** (Firebase con burningbase y Screenshots con gowitness, al final de todo). Dentro de la tarjeta de nmap,
+DNS + IP con `dig`/`whois`/`IP`/`Reverse WHOIS`/`RIPE`/`ASN`/`Rangos IP`, Crawlers e Integral), **Reconocimiento vertical**
+(la tarjeta **Puertos y servicios** con Nmap; al tener un solo módulo, no lleva botón
+**Seleccionar todos**) y **Extras** (Firebase con burningbase y Screenshots con gowitness, al final
+de todo). Dentro de la tarjeta de nmap,
 están los perfiles `quick`, `hosts`, `deep`, `service`, `full` y `custom`, puertos, timing
 (`-T0`…`-T5`), timeouts general y por host, todas las banderas de nmap-atlas agrupadas por técnica,
 servicios/SO, descubrimiento/puertos y DNS/red/salida. Para reducir la altura, los scripts NSE van
@@ -156,11 +157,12 @@ izquierda a derecha y el salto a la fila siguiente es un único enlace de retorn
 derecha, cruza por el hueco entre filas y entra por la izquierda. Así se aprovecha el espacio
 vertical y el esquema se ve completo sin scroll horizontal (de 4 a 1 columnas según el ancho
 disponible). Durante un lanzamiento el nodo
-activo se resalta y su conector se anima; los ya terminados se marcan en verde. `alterx + dnsx`
-va al final del reconocimiento horizontal porque parte de los subdominios encontrados por los
-demás módulos; el reconocimiento vertical (`dig` y `whois`) se ejecuta después de todo el
-horizontal y `nmap` va después del vertical y antes de `gowitness`, tanto en el esquema como en la
-cola real enviada a `/api/scan`.
+activo se resalta y su conector se anima; los ya terminados se marcan en verde. Los módulos de
+**DNS + IP** (`dig`, `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN` y `Rangos IP`) se ejecutan
+primero, antes de Subdominios, Dominios, Crawlers e Integral. `alterx + dnsx` va al final del
+reconocimiento horizontal porque parte de los subdominios encontrados por los demás módulos; y
+`nmap` va después de todo el horizontal, antes de `gowitness`, tanto en el esquema como en la cola
+real enviada a `/api/scan`.
 
 El módulo `shuffledns` ejecuta:
 
@@ -217,13 +219,61 @@ dig +short <target> NS
 dig +short <target> SOA
 ```
 
+El módulo `digip` (etiqueta **IP**, en **Reconocimiento horizontal → DNS + IP**) obtiene las
+direcciones IP del dominio:
+
+```sh
+dig +short <target>
+```
+
+Solo conserva las líneas que son direcciones IPv4 o IPv6 válidas y las deduplica; sus resultados
+aparecen en la sección **Direcciones IP** del informe y se guardan en `data/digip-output.txt`.
+
 El módulo `whois` lee los servidores de nombres y el WHOIS de referencia:
 
 ```sh
 whois <target>
 ```
 
-Ambos guardan sus dominios en `data/dig-output.txt` y `data/whois-output.txt`.
+Si `whois` cierra la conexión al final (`fgets: Conexión reinicializada por la máquina remota`) y
+termina con código distinto de 0 pero stdout ya contiene el registro, se conservan los datos y el
+módulo no se marca como error. Solo falla si no hay salida útil.
+
+Los servidores de nombres y el WHOIS de referencia siguen apareciendo como dominios relacionados
+en la sección **Dominios**. Además, el registro completo se muestra en su propia sección **WHOIS**
+con los campos legibles: dominio, registry ID, registrador, servidor y URL del WHOIS, fechas de
+creación/actualización/caducidad, estados del dominio, IANA ID, contactos de abuso, DNSSEC,
+servidores de nombres y última actualización de la base. Se descartan los avisos legales y las
+líneas que no son campos del registro.
+
+`dig` y `whois` guardan sus dominios en `data/dig-output.txt` y `data/whois-output.txt`; el archivo
+de `whois` incluye también los campos del registro.
+
+El módulo `asn` (etiqueta **ASN**, dentro de **DNS + IP** en el reconocimiento horizontal) obtiene las
+IPs del dominio y consulta el whois de cada una:
+
+```sh
+dig +short <target>
+whois <ip>
+```
+
+De toda la salida extrae únicamente el identificador del sistema autónomo (`AS` seguido de
+dígitos), lo deduplica y lo muestra limpio en la sección **ASN** del informe, sin prefijos como
+`origin:`; se guarda en `data/asn-output.txt`.
+
+El módulo `ipranges` (etiqueta **Rangos IP**, también en **DNS + IP**) obtiene los rangos IPv4 de los
+ASN del objetivo y de sus direcciones IP:
+
+```sh
+whois -h whois.radb.net -- '-i origin AS<ASN>'
+whois -b <ip>
+```
+
+Del primer comando extrae los rangos en formato CIDR que devuelve RADB para el origen de cada ASN;
+del segundo recoge también los rangos que devuelve RIPE para cada IP. Los resultados se validan,
+se deduplican, se muestran en la sección **Rangos IP** y se guardan en `data/ipranges-output.txt`.
+No depende de marcar **ASN**: si ese módulo ya se ejecutó en el mismo lanzamiento reutiliza sus
+ASN para evitar consultas `whois` duplicadas; si no, los calcula por su cuenta.
 
 El módulo `cero` ejecuta:
 
@@ -331,7 +381,7 @@ y cada JSON aparece en un bloque plegable con su contenido formateado y un enlac
 
 - [Repositorio](https://github.com/sensepost/gowitness)
 
-Se ejecuta siempre al final, después del reconocimiento horizontal y vertical. Recoge el objetivo
+Se ejecuta siempre al final, después de todos los módulos de reconocimiento. Recoge el objetivo
 y todos los dominios/subdominios guardados para ese lanzamiento, y entra con Chrome headless a
 cada uno para intentar una captura **full-page**:
 
@@ -390,16 +440,17 @@ La salida de cada módulo se muestra en la página, se guarda en
 `data/<modulo>-output.txt` y cada escaneo se registra en la tabla `scans` de SQLite con su
 target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
 (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`, `alterx`, `crtsh` y `ctfr` → subdominios,
-`analyticsrelationships`, `cero`, `dig`,
-`whois` y `katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs,
+`analyticsrelationships`, `cero`, `dig` y
+`katana` → dominios; `whois` además del registro WHOIS, `katana` también produce URLs del crawl,
+`gau` → URLs,
 `Reverse WHOIS` → `reversewhois`, `RIPE` → `ripe`, `reconftw` → subdominios y URLs y
 `gowitness` → `screenshot`, `nmap` → `nmap`, `burningbase` → `firebase`) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
-`domain`, `subdomain`, `url`, `reversewhois`, `ripe`, `screenshot`, `nmap` o `firebase` (las URLs conservan mayúsculas,
+`domain`, `subdomain`, `url`, `reversewhois`, `ripe`, `screenshot`, `nmap`, `firebase`, `ip`, `asn`, `iprange` o `whois` (las URLs conservan mayúsculas,
 query y fragmentos). En
 `/resultados` aparece una entrada por lanzamiento (target y hora) con el informe total de todos
 sus módulos: `Tiempo total` (suma de lo que tardó cada módulo), recuento de
-dominios/subdominios y bloques separados con título por tipo, incluidos **URLs (N)**,
+dominios/subdominios y bloques separados con título por tipo, incluidos **WHOIS**, **URLs (N)**,
 **Reverse Whois**, **RIPE** y **Capturas** cuando hay. Los informes
 anteriores a esta medición muestran el tiempo como `desconocido`. Los módulos de un mismo
 lanzamiento comparten `groupId`, por

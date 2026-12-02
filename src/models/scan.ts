@@ -1,5 +1,5 @@
 import type { ResultType } from "./classify";
-import { getHostsByGroup, getResolvers, getSubdomains } from "./db";
+import { getHostsByGroup, getResolvers, getResultsByGroupType, getSubdomains } from "./db";
 import {
   buildNmapArgs,
   nmapCommandLine,
@@ -64,13 +64,23 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function execute(
+/** Resume la salida de un comando fallido para mostrarla en el informe. */
+function meaningful(text: string): string {
+  const lines = text.replace(/\u001b\[[0-9;]*m/g, "")
+    .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const errors = lines.filter((line) => /^\[[X!]\]/.test(line));
+  return (errors.length ? errors : lines).join(" · ");
+}
+
+type CommandResult = { stdout: string; stderr: string; exitCode: number };
+
+async function capture(
   cmd: string[],
   label: string,
   input?: string,
   env?: Record<string, string>,
   cwd?: string
-): Promise<string> {
+): Promise<CommandResult> {
   let process;
   try {
     process = Bun.spawn({
@@ -98,14 +108,19 @@ async function execute(
     process.exited,
   ]);
 
+  return { stdout, stderr, exitCode };
+}
+
+async function execute(
+  cmd: string[],
+  label: string,
+  input?: string,
+  env?: Record<string, string>,
+  cwd?: string
+): Promise<string> {
+  const { stdout, stderr, exitCode } = await capture(cmd, label, input, env, cwd);
   if (exitCode !== 0) {
     // Muchas herramientas escriben la causa real en stdout y solo ruido en stderr.
-    const meaningful = (text: string) => {
-      const lines = text.replace(/\u001b\[[0-9;]*m/g, "")
-        .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-      const errors = lines.filter((line) => /^\[[X!]\]/.test(line));
-      return (errors.length ? errors : lines).join(" · ");
-    };
     const detail = [meaningful(stdout), meaningful(stderr)].filter(Boolean).join(" · ") || "sin detalles";
     if (/could not find massdns binary/i.test(detail)) {
       throw new Error("Falta el binario massdns, requerido por shuffledns.");
@@ -113,6 +128,20 @@ async function execute(
     throw new Error(`${label} falló (código ${exitCode}): ${detail}`);
   }
 
+  return stdout;
+}
+
+/**
+ * whois puede terminar con código distinto de 0 tras cerrar la conexión
+ * (`fgets: Conexión reinicializada por la máquina remota`) aunque stdout
+ * ya contenga el registro. En ese caso se usa la salida válida.
+ */
+async function whoisOutput(cmd: string[]): Promise<string> {
+  const { stdout, stderr, exitCode } = await capture(cmd, "whois");
+  if (exitCode !== 0 && !stdout.trim()) {
+    const detail = [meaningful(stdout), meaningful(stderr)].filter(Boolean).join(" · ") || "sin detalles";
+    throw new Error(`whois falló (código ${exitCode}): ${detail}`);
+  }
   return stdout;
 }
 
@@ -472,13 +501,266 @@ export async function runDig(target: string): Promise<string[]> {
   return results;
 }
 
-/** Lee los servidores de nombres y el WHOIS de referencia del target con whois. */
-export async function runWhois(target: string): Promise<string[]> {
-  const stdout = await execute(["whois", target], "whois");
+/** Comprueba que una línea de `dig +short` sea una dirección IPv4 o IPv6 válida. */
+function isIpAddress(value: string): boolean {
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) {
+    return value.split(".").every((part) => Number(part) >= 0 && Number(part) <= 255);
+  }
+  return /^[0-9a-f:]+$/i.test(value) && value.includes(":");
+}
+
+/** Direcciones IP del target según `dig +short`, validadas y deduplicadas. */
+async function resolveIps(target: string): Promise<string[]> {
+  const stdout = await execute(["dig", "+short", target], "dig");
+  return [...new Set(
+    stdout
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
+      .filter(isIpAddress)
+  )];
+}
+
+/** Obtiene las direcciones IP del target con `dig +short`. */
+export async function runDigIp(target: string): Promise<string[]> {
+  const results = await resolveIps(target);
+  await saveOutput("digip", results);
+  return results;
+}
+
+/** Espera varias consultas y conserva las que terminan bien; guarda el primer fallo. */
+async function waitAll(
+  promises: Promise<string>[]
+): Promise<{ outputs: string[]; failure?: unknown }> {
+  const settled = await Promise.allSettled(promises);
+  const outputs = settled
+    .filter((result): result is PromiseFulfilledResult<string> => result.status === "fulfilled")
+    .map((result) => result.value);
+  const failure = settled.find(
+    (result): result is PromiseRejectedResult => result.status === "rejected"
+  )?.reason;
+  return { outputs, failure };
+}
+
+/** Líneas limpias de varias salidas de whois. */
+function whoisLines(outputs: string[]): string[] {
+  return outputs
+    .flatMap((output) => output.split(/\r?\n/))
+    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trim())
+    .filter(Boolean);
+}
+
+/** Extrae los ASN únicos que aparecen en la salida de whois. */
+function asnValues(outputs: string[]): string[] {
+  return [...new Set(
+    whoisLines(outputs)
+      .flatMap((line) => line.match(/\bAS\d+\b/gi) ?? [])
+      .map((value) => value.toUpperCase())
+  )];
+}
+
+/** Extrae y valida los rangos IPv4 en formato CIDR de la salida de whois. */
+function ipv4Ranges(outputs: string[]): string[] {
+  const matches = outputs.join("\n").match(/\b(?:\d{1,3}\.){3}\d{1,3}\/\d{1,2}\b/g) ?? [];
+  return matches.filter((cidr) => {
+    const [ip, prefix] = cidr.split("/");
+    return isIpAddress(ip) && Number(prefix) >= 0 && Number(prefix) <= 32;
+  });
+}
+
+/** Extrae el ASN de las IPs del target consultando `whois <ip>` para cada una. */
+export async function runAsn(target: string): Promise<string[]> {
+  const ips = await resolveIps(target);
+  if (!ips.length) {
+    await saveOutput("asn", []);
+    return [];
+  }
+
+  const whois = await waitAll(ips.map((ip) => whoisOutput(["whois", ip])));
+  if (!whois.outputs.length && whois.failure) throw whois.failure;
+
+  const results = asnValues(whois.outputs);
+
+  await saveOutput("asn", results);
+  return results;
+}
+
+/**
+ * Obtiene los rangos IPv4 de los ASN del target (RADB) y de sus IPs (RIPE).
+ * Si el módulo ASN ya se ejecutó en el mismo lanzamiento, reutiliza sus hallazgos.
+ */
+export async function runIpRanges(target: string, groupId?: string): Promise<string[]> {
+  const ips = await resolveIps(target);
+  if (!ips.length) {
+    await saveOutput("ipranges", []);
+    return [];
+  }
+
+  let asns = groupId ? asnValues(getResultsByGroupType(groupId, "asn")) : [];
+  if (!asns.length) {
+    const whois = await waitAll(ips.map((ip) => whoisOutput(["whois", ip])));
+    if (!whois.outputs.length && whois.failure) throw whois.failure;
+    asns = asnValues(whois.outputs);
+  }
+
+  const [radb, ripe] = await Promise.all([
+    waitAll(asns.map((asn) =>
+      whoisOutput(["whois", "-h", "whois.radb.net", "--", `-i origin ${asn}`])
+    )),
+    waitAll(ips.map((ip) => whoisOutput(["whois", "-b", ip]))),
+  ]);
+
+  const results = [...new Set([
+    ...ipv4Ranges(radb.outputs),
+    ...ipv4Ranges(ripe.outputs),
+  ])];
+
+  if (!results.length && (radb.failure || ripe.failure)) {
+    throw radb.failure ?? ripe.failure;
+  }
+
+  await saveOutput("ipranges", results);
+  return results;
+}
+
+/** Campos del registro whois que merece la pena mostrar en el informe. */
+const whoisFieldNames = new Set([
+  "domain",
+  "domain name",
+  "domain status",
+  "nombre de dominio",
+  "estado del dominio",
+  "registry domain id",
+  "registrar",
+  "agent",
+  "agente registrador",
+  "registrar iana id",
+  "id iana del registrador",
+  "registrar url",
+  "url del registrador",
+  "registrar whois server",
+  "servidor whois del registrador",
+  "registrar registration expiration date",
+  "registrar abuse contact email",
+  "registrar abuse contact phone",
+  "correo de contacto de abuso del registrador",
+  "teléfono de contacto de abuso del registrador",
+  "whois server",
+  "referral server",
+  "reseller",
+  "updated date",
+  "updated",
+  "updated on",
+  "fecha de actualización",
+  "creation date",
+  "created date",
+  "created",
+  "created on",
+  "fecha de creación",
+  "registry expiry date",
+  "registry expiration date",
+  "expiry date",
+  "expiration date",
+  "expires on",
+  "fecha de expiración",
+  "fecha de caducidad",
+  "paid-till",
+  "free-date",
+  "last-update",
+  "last-modified",
+  "last update of whois database",
+  "dnssec",
+  "ds-rdata",
+  "name server",
+  "nameserver",
+  "name servers",
+  "nameservers",
+  "nserver",
+  "servidor dns",
+  "servidores dns",
+  "registrant organization",
+  "registrant organisation",
+  "registrant country",
+  "registrant state/province",
+  "registrant email",
+  "titular",
+  "contacto administrativo",
+  "contacto técnico",
+  "admin email",
+  "tech email",
+  "abuse contact email",
+  "abuse contact phone",
+  "url of the icann whois inaccuracy complaint form",
+  "inetnum",
+  "inet6num",
+  "netrange",
+  "cidr",
+  "netname",
+  "nettype",
+  "orgname",
+  "org-name",
+  "org-type",
+  "organisation",
+  "organization",
+  "descr",
+  "country",
+  "address",
+  "city",
+  "stateprov",
+  "postal-code",
+  "admin-c",
+  "tech-c",
+  "abuse-c",
+  "abuse-mailbox",
+  "mnt-by",
+  "mnt-routes",
+  "mnt-domains",
+  "mnt-lower",
+  "notify",
+  "changed",
+  "status",
+  "route",
+  "origin",
+  "aut-num",
+  "as-name",
+  "source",
+  "nic-hdl",
+  "person",
+  "role",
+  "e-mail",
+  "phone",
+  "fax-no",
+  "refer",
+]);
+
+/** Extrae del registro whois los campos legibles (etiqueta: valor). */
+function whoisRecordValues(stdout: string): string[] {
+  const values: string[] = [];
+  const seen = new Set<string>();
+  for (const rawLine of stdout.replace(/\u001b\[[0-9;]*m/g, "").split(/\r?\n/)) {
+    // Las fechas de actualización de la base llegan como «>>> ... <<<».
+    const line = rawLine.trim().replace(/^>+\s*/, "").replace(/\s*<+$/, "");
+    // En whois de RIR/IRR los comentarios empiezan por % o #.
+    if (!line || line.startsWith("%") || line.startsWith("#")) continue;
+    const match = line.match(/^([A-Za-z][A-Za-z0-9 ._/()-]{0,60}?)\s*:\s*(.+)$/);
+    if (!match) continue;
+    const label = match[1].trim().replace(/\s+/g, " ");
+    if (!whoisFieldNames.has(label.toLowerCase())) continue;
+    const value = match[2].trim().replace(/\s+/g, " ");
+    const entry = `${label}: ${value}`;
+    if (seen.has(entry)) continue;
+    seen.add(entry);
+    values.push(entry);
+  }
+  return values;
+}
+
+/** Lee los servidores de nombres, el WHOIS de referencia y el registro del target. */
+export async function runWhois(target: string): Promise<ModuleOutput> {
+  const stdout = await whoisOutput(["whois", target]);
   const values = stdout
     .split(/\r?\n/)
     .filter((line) =>
-      /^\s*(Name Server|Registrar WHOIS Server|Whois Server|ReferralServer)\s*:/i.test(line)
+      /^\s*(Name Server|Nameserver|Nserver|Registrar WHOIS Server|Whois Server|ReferralServer)\s*:/i.test(line)
     )
     .map((line) => line.replace(/^[^:]+:\s*/, "").trim())
     .flatMap((value) => value.split(/\s+/))
@@ -487,8 +769,9 @@ export async function runWhois(target: string): Promise<string[]> {
     );
 
   const results = [...new Set(hostnamesFromOutput(values.join("\n")))];
-  await saveOutput("whois", results);
-  return results;
+  const record = whoisRecordValues(stdout);
+  await saveOutput("whois", [...results, ...(record.length ? ["", ...record] : [])]);
+  return { results, extra: { whois: record } };
 }
 
 /** Extrae dominios de los certificados TLS del target con cero. */
@@ -858,9 +1141,15 @@ export async function runBurningbase(target: string): Promise<string[]> {
 /** Opciones que el formulario envía a cada módulo; cada módulo las valida. */
 export type ModuleOptions = unknown;
 
+/** Un módulo puede devolver un tipo principal y otros tipos adicionales. */
+export type ModuleOutput = string[] | {
+  results: string[];
+  extra?: Partial<Record<ResultType, string[]>>;
+};
+
 export type ScanModule = {
   resultType: ResultType;
-  run: (target: string, groupId?: string, options?: ModuleOptions) => Promise<string[]>;
+  run: (target: string, groupId?: string, options?: ModuleOptions) => Promise<ModuleOutput>;
 };
 
 /** Módulos disponibles y tipo de resultado que produce cada uno. */
@@ -873,6 +1162,9 @@ export const scanModules: Record<string, ScanModule> = {
   ripe: { resultType: "ripe", run: runRipe },
   analyticsrelationships: { resultType: "domain", run: runAnalyticsRelationships },
   dig: { resultType: "domain", run: runDig },
+  digip: { resultType: "ip", run: runDigIp },
+  asn: { resultType: "asn", run: runAsn },
+  ipranges: { resultType: "iprange", run: runIpRanges },
   whois: { resultType: "domain", run: runWhois },
   cero: { resultType: "domain", run: runCero },
   katana: { resultType: "domain", run: runKatana },
@@ -888,7 +1180,7 @@ export const scanModules: Record<string, ScanModule> = {
 };
 
 /** Módulos de reconocimiento vertical; se ejecutan después del horizontal. */
-export const verticalModules = new Set(["dig", "whois"]);
+export const verticalModules = new Set<string>([]); // Nmap se ordena aparte con nmapModules.
 
 /** Nmap se ejecuta después del reconocimiento vertical y antes de las capturas. */
 export const nmapModules = new Set(["nmap"]);
@@ -899,7 +1191,13 @@ export const extraModules = new Set(["burningbase"]);
 /** Módulos que necesitan todos los hallazgos previos; van al final de la cola. */
 export const lastModules = new Set(["gowitness"]);
 
-/** Ordena la cola: horizontal, alterx, vertical, nmap y, por último, gowitness. */
+/** Módulos de DNS + IP; se ejecutan antes que el resto del reconocimiento horizontal. */
+export const dnsIpModules = [
+  "dig", "whois", "digip", "reversewhois", "ripe", "asn", "ipranges",
+] as const;
+const dnsIpSet = new Set<string>(dnsIpModules);
+
+/** Ordena la cola: DNS + IP, resto horizontal, alterx, vertical, nmap y gowitness. */
 export function orderModules(modules: string[]): string[] {
   const horizontal = modules.filter(
     (module) => !verticalModules.has(module)
@@ -907,9 +1205,11 @@ export function orderModules(modules: string[]): string[] {
       && !extraModules.has(module)
       && !lastModules.has(module)
   );
+  const rest = horizontal.filter((module) => !dnsIpSet.has(module));
   return [
-    ...horizontal.filter((module) => module !== "alterx"),
-    ...horizontal.filter((module) => module === "alterx"),
+    ...dnsIpModules.filter((module) => horizontal.includes(module)),
+    ...rest.filter((module) => module !== "alterx"),
+    ...rest.filter((module) => module === "alterx"),
     ...modules.filter((module) => verticalModules.has(module)),
     ...modules.filter((module) => nmapModules.has(module)),
     ...modules.filter((module) => extraModules.has(module)),
@@ -925,6 +1225,9 @@ export const moduleBinaries: Record<string, string[]> = {
   sublist3r: ["sublist3r"],
   analyticsrelationships: ["analyticsrelationships"],
   dig: ["dig"],
+  digip: ["dig"],
+  asn: ["dig", "whois"],
+  ipranges: ["dig", "whois"],
   whois: ["whois"],
   cero: ["cero"],
   katana: ["katana", "unfurl"],
