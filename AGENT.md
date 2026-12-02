@@ -158,8 +158,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   compartido) muestra los hallazgos y un `<details class="firebase-resource">` por JSON con el
   contenido formateado y un enlace `/f/:id` servido por `assets.firebaseResource()`. Va en `extraModules`, antes de
   `lastModules` (`gowitness`), con espejo en `executionOrder()`. `moduleBinaries.burningbase =
-  ["burningbase"]` y se instala desde **Configuración → Módulos** con el binario release Linux x64
-  en `~/.local/bin/burningbase` (comandos manuales para apt/arch/dnf). Repo:
+  ["burningbase"]` y se instala desde **Configuración → Módulos** con el botón **Instalar**, que
+  descarga el binario release Linux x64 en `~/.local/bin/burningbase` sin sudo. Repo:
   https://github.com/datadiego/burningbase.
 
 - `nmap` es un módulo nuevo con `ResultType` propio. `src/models/nmap.ts` concentra los perfiles

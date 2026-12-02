@@ -324,8 +324,8 @@ se limpian de ANSI y se guardan en `data/burningbase-output.txt`; los JSON que e
 herramienta (`config.json`, credenciales, Realtime y Firestore) quedan en
 `data/burningbase/<lanzamiento>/`. En la sección **Firebase** del informe se listan los hallazgos
 y cada JSON aparece en un bloque plegable con su contenido formateado y un enlace **Abrir JSON**
-(`/f/:id`) para verlo aparte. Se instala desde **Configuración → Módulos** con el binario release
-de Linux x64 en `~/.local/bin/burningbase`.
+(`/f/:id`) para verlo aparte. Se instala desde **Configuración → Módulos** con el botón
+**Instalar**, que descarga el binario release de Linux x64 en `~/.local/bin/burningbase` sin sudo.
 
 ### gowitness
 

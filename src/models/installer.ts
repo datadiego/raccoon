@@ -169,6 +169,18 @@ export const installSteps: Record<string, InstallStep[]> = {
     goInstall("Instalar unfurl", "github.com/tomnomnom/unfurl@latest"),
   ],
   gau: [goInstall("Instalar gau", "github.com/lc/gau/v2/cmd/gau@latest")],
+  burningbase: [
+    { label: "Preparar ~/.local/bin", cmd: ["mkdir", "-p", `${home}/.local/bin`] },
+    {
+      label: "Descargar burningbase",
+      cmd: [
+        "curl", "-fL",
+        "https://github.com/datadiego/burningbase/releases/latest/download/burningbase-linux-x64",
+        "-o", `${home}/.local/bin/burningbase`,
+      ],
+    },
+    { label: "Dar permisos de ejecución", cmd: ["chmod", "+x", `${home}/.local/bin/burningbase`] },
+  ],
   gowitness: [
     goInstall("Instalar gowitness", "github.com/sensepost/gowitness@latest"),
   ],
@@ -188,11 +200,6 @@ const manualSteps: Record<string, { apt: string[]; arch: string[]; dnf: string[]
     apt: ["sudo apt-get install -y whois"],
     arch: ["sudo pacman -S --needed whois"],
     dnf: ["sudo dnf install -y whois"],
-  },
-  burningbase: {
-    apt: ["mkdir -p ~/.local/bin && curl -L https://github.com/datadiego/burningbase/releases/latest/download/burningbase-linux-x64 -o ~/.local/bin/burningbase && chmod +x ~/.local/bin/burningbase"],
-    arch: ["mkdir -p ~/.local/bin && curl -L https://github.com/datadiego/burningbase/releases/latest/download/burningbase-linux-x64 -o ~/.local/bin/burningbase && chmod +x ~/.local/bin/burningbase"],
-    dnf: ["mkdir -p ~/.local/bin && curl -L https://github.com/datadiego/burningbase/releases/latest/download/burningbase-linux-x64 -o ~/.local/bin/burningbase && chmod +x ~/.local/bin/burningbase"],
   },
   nmap: {
     apt: ["sudo apt-get update", "sudo apt-get install -y nmap"],
@@ -235,8 +242,7 @@ export function manualCommandGroups(module: string): { label: string; commands: 
     { label: "Fedora/RHEL", commands: steps.dnf },
   ].map((group) => ({
     label: group.label,
-    // burningbase se instala en ~/.local/bin sin sudo: usamos la ruta del usuario.
-    commands: [group.commands.map(module === "burningbase" ? (c) => c : withSudo).join(" && ")],
+    commands: [group.commands.map(withSudo).join(" && ")],
   }));
 }
 
