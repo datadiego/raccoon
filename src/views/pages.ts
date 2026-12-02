@@ -699,7 +699,7 @@ function layout(active: string, content: string): string {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>raccoon — ${active}</title>
+  <title>Racoon</title>
   <style>${styles}</style>
 </head>
 <body>
@@ -2336,7 +2336,6 @@ function resultadosScript(): string {
       item.append(body);
       list.append(item);
 
-      if (isLatest && firstRender) item.scrollIntoView({ block: "center" });
       if (justFinished && isLatest) playAudio();
       previousStatus.set(scan.id, scan.status);
     }
@@ -2734,7 +2733,7 @@ export function loginPage(): string {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>raccoon — Acceso</title>
+  <title>Racoon</title>
   <style>${styles}</style>
 </head>
 <body>
