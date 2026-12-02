@@ -172,6 +172,9 @@ export type Scan = {
   results: GroupedResults;
 };
 
+/** Módulos que aportaron cada resultado, indexados por tipo y valor. */
+export type ResultSources = Record<ResultType, Record<string, string[]>>;
+
 /** Un escaneo completo: todos los módulos lanzados juntos con su informe total. */
 export type ScanGroup = {
   id: string;
@@ -183,7 +186,15 @@ export type ScanGroup = {
   error: string;
   modules: string[];
   results: GroupedResults;
+  sources: ResultSources;
 };
+
+function emptyResultSources(): ResultSources {
+  return {
+    domain: {}, subdomain: {}, url: {}, reversewhois: {}, ripe: {}, screenshot: {},
+    nmap: {}, firebase: {}, ip: {}, asn: {}, iprange: {}, whois: {},
+  };
+}
 
 type ScanRow = Omit<Scan, "results">;
 type RunRow = Omit<ScanRun, "modules"> & { modules: string };
@@ -380,6 +391,7 @@ export function getScanGroups(): ScanGroup[] {
       results: {
         domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
       },
+      sources: emptyResultSources(),
     });
     fromRun.add(data.id);
   }
@@ -400,6 +412,7 @@ export function getScanGroups(): ScanGroup[] {
         results: {
           domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
         },
+        sources: emptyResultSources(),
       };
       groups.set(id, group);
     }
@@ -437,6 +450,8 @@ export function getScanGroups(): ScanGroup[] {
     const results = groupedResults(row.id);
     for (const type of ["domain", "subdomain", "url", "reversewhois", "ripe", "screenshot", "nmap", "firebase", "ip", "asn", "iprange", "whois"] as ResultType[]) {
       for (const value of results[type]) {
+        const modules = group.sources[type][value] ?? (group.sources[type][value] = []);
+        if (!modules.includes(row.module)) modules.push(row.module);
         if (types[type].has(value)) continue;
         types[type].add(value);
         group.results[type].push(value);

@@ -185,13 +185,13 @@ Los servidores dns validos deben almacenarse en sqlite.
   campo **Comando** se genera en tiempo real y `gowitness` se gestiona solo desde su módulo de
   **Extras**. No se portan `@xyflow/react`, `@dagrejs/dagre`, `grid`, `hierarchy`, `MiniMap` ni los
   modelos de nodos/aristas: la vista **Informe** es escrita y no muestra ni el resumen del escaneo
-  ni el raw (ambos siguen solo en **Raw**). `nmapResultSections()` separa los resultados en secciones
-  propias **IPs** (fichas de host con direcciones, nombres, estado, scripts del host, SO y
-  traceroute) y **Puertos** (tabla por host con un `details.nmap-port-row` por puerto cerrado por
-  defecto que revela servicio, producto, versión, motivo y scripts NSE, más los recuentos agregados
-  `extraPorts`), pintadas por
-  `buildNmapIps()`/`buildNmapPorts()` en el `<script>` global de `layout()`. `formatResults()`
-  incluye el `-oN` en Raw; la línea de recuentos sigue siendo solo `N dominios · M subdominios`.
+  ni el raw (ambos siguen solo en **Raw**). `nmapResultSections()` devuelve únicamente la sección
+  **Puertos** (tabla por host con un `details.nmap-port-row` por puerto cerrado por defecto que
+  revela servicio, producto, versión, motivo y scripts NSE, más los recuentos agregados
+  `extraPorts`), pintada por `buildNmapPorts()` en el `<script>` global de `layout()`. La ficha de
+  host con direcciones, nombres, estado, SO y traceroute se retiró del informe; esa información
+  sigue en **Raw**. `formatResults()` incluye el `-oN` en Raw; la línea de recuentos sigue siendo
+  solo `N dominios · M subdominios`.
 - `subfinder` ejecuta `subfinder -d <target> -silent` sin shell, recoge los subdominios de fuentes
   pasivas, los deduplica y guarda `data/subfinder-output.txt`. Declara
   `resultType: "subdomain"`, checkbox en Subdominios y tooltip `rápido`.
@@ -316,6 +316,15 @@ Los servidores dns validos deben almacenarse en sqlite.
   `pages.showResultado` le pasa el parámetro de la ruta y lo escapa con `escapeAttr` en `data-id`.
   Los datos vienen de `GET /api/scans/:id` (`results.show` → `getReport`), que devuelve
   `{ report, scans }`.
+- `getScanGroups()` rellena `sources`, un `ResultSources` con
+  `sources[resultType][valor] = [módulos]`. Se calcula recorriendo las filas de `scans` junto a
+  `groupedResults()`: así la procedencia se conserva también en informes antiguos y un mismo
+  valor aportado por varios módulos acumula todos. `ScanGroup` viaja por `/api/scans` y
+  `/api/scans/:id` con ese campo. En el front, `buildResultsOutput(values, type, sources)` marca
+  cada valor (o enlace, captura o bloque Firebase) con `data-source="Fuente: <módulos>"` y la
+  clase `.source-item`; las secciones Nmap usan la unión de `sources.nmap` con `nmap` como
+  respaldo. El tooltip compartido de `layout()` delega en `[data-source]` y reutiliza
+  `.module-tooltip`, que ahora se crea en el script común para que funcione en todas las vistas.
 - El selector `.layout-switch` usa `role="group"`/`aria-pressed` y la clase `.active` (patrón del
   `Toolbar.tsx` de nmap-atlas). `setMode` alterna los paneles **Informe** y **Raw** y usa
   `history.replaceState` para reflejar el modo en la URL: `?view=raw` para Raw, sin parámetro

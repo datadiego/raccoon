@@ -98,9 +98,10 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
   `gowitness`, que ya está en su propia sección **Extras**.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
   resultados parciales.
-- `GET /api/scans`: devuelve los informes guardados, con su estado y resultados.
+- `GET /api/scans`: devuelve los informes guardados, con su estado, resultados y el mapa
+  `sources` que indica qué módulos aportaron cada valor.
 - `GET /api/scans/:id`: devuelve un informe y los resultados de cada herramienta, en orden
-  de ejecución.
+  de ejecución, también con `sources`.
 - `GET /success.mp3`: aviso sonoro que suena al terminar un escaneo.
 - `GET /screenshots/:name`: sirve una captura de `data/screenshots` (requiere sesión).
 - `GET /f/:id`: sirve un JSON exportado por burningbase desde `data/burningbase` (requiere sesión).
@@ -348,13 +349,11 @@ stdout y la salida normal se guarda en un temporal; se guarda un JSONL en
 
 La visualización **Informe** es escrita, sin nodos ni grafos, y no incluye el resumen del escaneo
 ni la salida raw: esa información queda únicamente en la vista **Raw**. Los resultados se reparten
-en secciones propias, como **Dominios** o **Subdominios**: **IPs** muestra una ficha por host con
-direcciones, nombres, estado, scripts del host, SO, CPE y traceroute; **Puertos** muestra una tabla
+en secciones propias, como **Dominios** o **Subdominios**. La sección **Puertos** muestra una tabla
 por host con las columnas Puerto, Estado, Servicio, Producto/versión y Motivo, y cada puerto se abre
 de forma individual (cerrado por defecto) para ver su detalle (servicio, producto, versión, motivo
 y scripts NSE); los recuentos agregados de puertos (por ejemplo, `976 puertos filtered`) también van
-en esta sección, no en **IPs**. La vista **Raw** incluye el comando, el resumen, los hosts y la salida
-`-oN`.
+en esta sección. La vista **Raw** incluye el comando, el resumen, los hosts y la salida `-oN`.
 
 
 ### burningbase
@@ -451,7 +450,9 @@ query y fragmentos). En
 `/resultados` aparece una entrada por lanzamiento (target y hora) con el informe total de todos
 sus módulos: `Tiempo total` (suma de lo que tardó cada módulo), recuento de
 dominios/subdominios y bloques separados con título por tipo, incluidos **WHOIS**, **URLs (N)**,
-**Reverse Whois**, **RIPE** y **Capturas** cuando hay. Los informes
+**Reverse Whois**, **RIPE** y **Capturas** cuando hay. Al pasar el ratón por un dato, un
+tooltip indica el módulo o módulos que lo produjeron (por ejemplo `Fuente: dig, whois`); los
+valores con fuente llevan un subrayado punteado. Los informes
 anteriores a esta medición muestran el tiempo como `desconocido`. Los módulos de un mismo
 lanzamiento comparten `groupId`, por
 eso se muestran agrupados y **Borrar** elimina el informe completo. El panel tiene además

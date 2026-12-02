@@ -359,6 +359,11 @@ const styles = `
     margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-soft); white-space: pre-wrap;
     max-width: 100%; min-width: 0; overflow-wrap: anywhere;
   }
+  .source-item {
+    text-decoration: underline dotted rgba(235, 219, 178, .3);
+    text-underline-offset: 3px;
+  }
+  .source-item:hover { color: var(--text-strong); text-decoration-color: var(--accent); }
   .result-section.urls pre { max-height: 320px; overflow: auto; }
   .result-section pre a {
     color: var(--accent); text-decoration: none; overflow-wrap: anywhere;
@@ -414,31 +419,8 @@ const styles = `
   .result-section.errors h3, .result-section.errors pre { color: var(--red); }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
-  /* Resultados de Nmap: fichas de IP y tabla de puertos plegable por fila. */
+  /* Resultados de Nmap: tabla de puertos plegable por fila. */
   .nmap-report { display: grid; gap: 12px; }
-  .nmap-host {
-    padding: 12px; border-radius: 9px; border: 1px solid var(--border-soft);
-    background: rgba(var(--surface-rgb), .35);
-  }
-  .nmap-host + .nmap-host { margin-top: 10px; }
-  .nmap-host-head {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; flex-wrap: wrap;
-  }
-  .nmap-host-title {
-    margin: 0; font-size: 13px; font-weight: 600;
-    color: var(--text-strong); overflow-wrap: anywhere;
-  }
-  .nmap-state {
-    padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 600;
-    text-transform: uppercase; letter-spacing: .04em;
-    color: var(--teal); background: rgba(var(--teal-rgb), .12);
-    border: 1px solid rgba(var(--teal-rgb), .3);
-  }
-  .nmap-state.down {
-    color: var(--red); background: rgba(251, 73, 52, .1);
-    border-color: rgba(251, 73, 52, .3);
-  }
   .nmap-meta {
     margin: 6px 0 0; font-size: 11px; line-height: 1.5;
     color: var(--muted); overflow-wrap: anywhere;
@@ -480,12 +462,6 @@ const styles = `
     margin: 4px 0 0; font-size: 11px; line-height: 1.5;
     white-space: pre-wrap; color: var(--text-soft);
   }
-  .nmap-list {
-    margin: 0; padding-left: 18px; font-size: 11px;
-    line-height: 1.6; color: var(--text-soft);
-  }
-  .nmap-list li { overflow-wrap: anywhere; }
-
   /* Formulario de opciones de Nmap. */
   .nmap-options { display: grid; gap: 12px; margin-top: 10px; }
   .nmap-options-grid, .nmap-option-groups {
@@ -716,6 +692,83 @@ function layout(active: string, content: string): string {
         return btoa(name).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
       }
 
+      const tooltip = document.createElement("div");
+      tooltip.className = "module-tooltip";
+      document.body.append(tooltip);
+
+      function placeTooltip(x, y) {
+        const pad = 12;
+        const rect = tooltip.getBoundingClientRect();
+        let left = x + 14;
+        let top = y + 14;
+        if (left + rect.width > window.innerWidth - pad) left = x - rect.width - 14;
+        if (top + rect.height > window.innerHeight - pad) top = y - rect.height - 14;
+        tooltip.style.left = Math.max(pad, left) + "px";
+        tooltip.style.top = Math.max(pad, top) + "px";
+      }
+
+      function showTooltip(label, event) {
+        const description = document.createElement("div");
+        description.textContent = label.dataset.doc;
+
+        const speed = document.createElement("div");
+        speed.className = "tooltip-speed";
+        const speedLabel = document.createElement("span");
+        speedLabel.className = "tooltip-speed-label";
+        speedLabel.textContent = "Velocidad: ";
+        const speedValue = document.createElement("span");
+        speedValue.className = "tooltip-speed-value";
+        speedValue.dataset.speed = label.dataset.speed;
+        speedValue.textContent = label.dataset.speed;
+        speed.append(speedLabel, speedValue);
+
+        tooltip.replaceChildren(description, speed);
+        tooltip.classList.add("visible");
+        if (event && "clientX" in event) {
+          placeTooltip(event.clientX, event.clientY);
+        } else {
+          const rect = label.getBoundingClientRect();
+          placeTooltip(rect.right, rect.bottom);
+        }
+      }
+
+      function hideTooltip() {
+        tooltip.classList.remove("visible");
+      }
+
+      // El script va en el head, así que los checkboxes aún no existen al ejecutarse.
+      document.addEventListener("DOMContentLoaded", () => {
+        for (const label of document.querySelectorAll("[data-doc]")) {
+          label.addEventListener("mouseenter", (event) => showTooltip(label, event));
+          label.addEventListener("mousemove", (event) => placeTooltip(event.clientX, event.clientY));
+          label.addEventListener("mouseleave", hideTooltip);
+          label.addEventListener("focus", () => showTooltip(label));
+          label.addEventListener("blur", hideTooltip);
+        }
+      });
+
+      // En los informes, cada dato puede llevar la fuente (módulo) que lo produjo.
+      let sourceTarget = null;
+      document.addEventListener("mouseover", (event) => {
+        const target = event.target.closest?.("[data-source]");
+        if (!target || target === sourceTarget) return;
+        sourceTarget = target;
+        const description = document.createElement("div");
+        description.textContent = target.dataset.source;
+        tooltip.replaceChildren(description);
+        tooltip.classList.add("visible");
+        placeTooltip(event.clientX, event.clientY);
+      });
+      document.addEventListener("mousemove", (event) => {
+        if (sourceTarget) placeTooltip(event.clientX, event.clientY);
+      });
+      document.addEventListener("mouseout", (event) => {
+        if (!sourceTarget) return;
+        if (event.relatedTarget && sourceTarget.contains(event.relatedTarget)) return;
+        sourceTarget = null;
+        hideTooltip();
+      });
+
       function parseNmapValues(values) {
         const items = values.map((value) => {
           try { return JSON.parse(value); } catch { return null; }
@@ -749,10 +802,11 @@ function layout(active: string, content: string): string {
         return { findings, resources };
       }
 
-      function buildFirebaseOutput(values) {
+      function buildFirebaseOutput(values, sources) {
         const data = parseFirebaseValues(values || []);
         const container = document.createElement("div");
         container.className = "firebase-report";
+        setSource(container, valuesSource(sources, values), true);
 
         if (data.findings.length) {
           const findings = document.createElement("pre");
@@ -863,72 +917,6 @@ function layout(active: string, content: string): string {
         return table;
       }
 
-      function nmapHostCard(host) {
-        const card = nmapNode("article", "nmap-host");
-        const head = nmapNode("div", "nmap-host-head");
-        head.append(nmapNode("h4", "nmap-host-title", host.key || "host"));
-        head.append(nmapNode(
-          "span", "nmap-state" + (host.state === "up" ? "" : " down"), host.state || "desconocido"
-        ));
-        card.append(head);
-
-        const meta = [];
-        for (const address of host.addresses || []) {
-          meta.push((address.type || "dirección") + ": " + address.addr
-            + (address.vendor ? " (" + address.vendor + ")" : ""));
-        }
-        for (const hostname of host.hostnames || []) {
-          meta.push("nombre: " + hostname.name
-            + (hostname.type ? " (" + hostname.type + ")" : ""));
-        }
-        if (host.reason) meta.push("motivo: " + host.reason);
-        if (host.uptime) meta.push("uptime: " + host.uptime + " s");
-        if (host.distance) meta.push("distancia: " + host.distance);
-        if (meta.length) card.append(nmapNode("p", "nmap-meta", meta.join(" · ")));
-
-        if ((host.scripts || []).length) {
-          card.append(nmapNode("h5", "nmap-label", "Scripts del host"));
-          for (const script of host.scripts) card.append(nmapScriptBlock(script));
-        }
-
-        if ((host.os || []).length || (host.osClasses || []).length) {
-          card.append(nmapNode("h5", "nmap-label", "Sistema operativo"));
-          const list = nmapNode("ul", "nmap-list");
-          for (const match of host.os || []) {
-            list.append(nmapNode("li", "", match.name
-              + (match.accuracy ? " · " + match.accuracy + "%" : "")));
-          }
-          for (const os of host.osClasses || []) {
-            const parts = [os.vendor, os.family, os.gen, os.type].filter(Boolean);
-            list.append(nmapNode("li", "", [
-              parts.join(" "), (os.cpe || []).join(" "), os.accuracy ? os.accuracy + "%" : ""
-            ].filter(Boolean).join(" · ")));
-          }
-          card.append(list);
-        }
-
-        if ((host.traces || []).length) {
-          card.append(nmapNode("h5", "nmap-label", "Traceroute"));
-          for (const trace of host.traces) {
-            card.append(nmapNode("p", "nmap-meta", "Puerto "
-              + (trace.port || "?") + "/" + (trace.proto || "?")));
-            const list = nmapNode("ul", "nmap-list");
-            for (const hop of trace.hops || []) {
-              list.append(nmapNode("li", "", hop.ttl + " · " + (hop.rtt || "-")
-                + " · " + (hop.host || hop.ip || "?")));
-            }
-            card.append(list);
-          }
-        }
-        return card;
-      }
-
-      function buildNmapIps(hosts) {
-        const container = nmapNode("div", "nmap-report");
-        for (const host of hosts) container.append(nmapHostCard(host));
-        return container;
-      }
-
       function buildNmapPorts(hosts) {
         const container = nmapNode("div", "nmap-report");
         for (const host of hosts) {
@@ -946,14 +934,9 @@ function layout(active: string, content: string): string {
 
       function nmapResultSections(values) {
         const hosts = parseNmapValues(values || []).hosts;
-        const sections = [];
-        if (hosts.length) {
-          sections.push(["IPs", buildNmapIps(hosts)]);
-          const withPorts = hosts.filter((host) => (host.ports || []).length
-            || (host.extraPorts || []).length);
-          if (withPorts.length) sections.push(["Puertos", buildNmapPorts(withPorts)]);
-        }
-        return sections;
+        const withPorts = hosts.filter((host) => (host.ports || []).length
+          || (host.extraPorts || []).length);
+        return withPorts.length ? [["Puertos", buildNmapPorts(withPorts)]] : [];
       }
 
       function asnValues(values) {
@@ -966,11 +949,68 @@ function layout(active: string, content: string): string {
         return [...new Set(found)];
       }
 
-      function buildResultsOutput(values, type) {
-        if (type === "firebase") return buildFirebaseOutput(values);
+      const sourceLabels = {
+        digip: "IP", reversewhois: "Reverse WHOIS", ripe: "RIPE", asn: "ASN",
+        ipranges: "Rangos IP", sublist3r: "Sublist3r", crtsh: "crt.sh + httpx",
+        reconftw: "ReconFTW",
+      };
+
+      function sourceText(modules) {
+        return [...new Set((modules || []).filter(Boolean))]
+          .map((module) => sourceLabels[module] || module)
+          .join(", ");
+      }
+
+      function unionSource(sources) {
+        const all = [];
+        for (const modules of Object.values(sources || {})) {
+          for (const module of modules || []) {
+            if (!all.includes(module)) all.push(module);
+          }
+        }
+        return all;
+      }
+
+      function valuesSource(sources, values) {
+        const all = [];
+        for (const value of values || []) {
+          for (const module of sources?.[value] || []) {
+            if (!all.includes(module)) all.push(module);
+          }
+        }
+        return all;
+      }
+
+      function setSource(node, modules, block) {
+        const text = sourceText(modules);
+        if (!text) return node;
+        node.dataset.source = "Fuente: " + text;
+        node.classList.add(block ? "source-block" : "source-item");
+        return node;
+      }
+
+      function buildResultsOutput(values, type, sources) {
+        if (type === "firebase") return buildFirebaseOutput(values, sources);
         if (type === "asn") {
           const output = document.createElement("pre");
-          output.textContent = asnValues(values).join("\\n");
+          const groups = new Map();
+          for (const value of values || []) {
+            for (const match of String(value).match(/\\bAS\\d+\\b/gi) || []) {
+              const asn = match.toUpperCase();
+              const modules = groups.get(asn) || [];
+              for (const module of sources?.[value] || []) {
+                if (!modules.includes(module)) modules.push(module);
+              }
+              groups.set(asn, modules);
+            }
+          }
+          let index = 0;
+          for (const [asn, modules] of groups) {
+            if (index++) output.append(document.createTextNode("\\n"));
+            const span = document.createElement("span");
+            span.textContent = asn;
+            output.append(setSource(span, modules));
+          }
           return output;
         }
         if (type === "screenshot") {
@@ -986,6 +1026,7 @@ function layout(active: string, content: string): string {
             const assetPath = "/s/" + screenshotId(name);
             const link = document.createElement("a");
             link.href = assetPath;
+            setSource(link, sources?.[value]);
             const image = document.createElement("img");
             image.src = assetPath + "?v=" + thumbCacheKey;
             image.className = "screenshot-thumb";
@@ -1007,18 +1048,23 @@ function layout(active: string, content: string): string {
           return list;
         }
         const output = document.createElement("pre");
-        if (type !== "url" && type !== "reversewhois" && type !== "ripe") {
-          output.textContent = values.join("\\n");
-          return output;
-        }
+        const linked = type === "url" || type === "reversewhois" || type === "ripe";
         values.forEach((value, index) => {
           if (index) output.append(document.createTextNode("\\n"));
+          if (!linked) {
+            const span = document.createElement("span");
+            span.textContent = value;
+            output.append(setSource(span, sources?.[value]));
+            return;
+          }
           let parsed;
           try {
             parsed = new URL(value);
             if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error();
           } catch {
-            output.append(document.createTextNode(value));
+            const span = document.createElement("span");
+            span.textContent = value;
+            output.append(setSource(span, sources?.[value]));
             return;
           }
           const link = document.createElement("a");
@@ -1027,7 +1073,7 @@ function layout(active: string, content: string): string {
             : type === "ripe" ? "ripe.net" : value;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
-          output.append(link);
+          output.append(setSource(link, sources?.[value]));
         });
         return output;
       }
@@ -1633,58 +1679,6 @@ function scanScript(): string {
     flowResizeTimer = setTimeout(() => renderFlow(), 120);
   });
 
-  const tooltip = document.createElement("div");
-  tooltip.className = "module-tooltip";
-  document.body.append(tooltip);
-
-  function placeTooltip(x, y) {
-    const pad = 12;
-    const rect = tooltip.getBoundingClientRect();
-    let left = x + 14;
-    let top = y + 14;
-    if (left + rect.width > window.innerWidth - pad) left = x - rect.width - 14;
-    if (top + rect.height > window.innerHeight - pad) top = y - rect.height - 14;
-    tooltip.style.left = Math.max(pad, left) + "px";
-    tooltip.style.top = Math.max(pad, top) + "px";
-  }
-
-  function showTooltip(label, event) {
-    const description = document.createElement("div");
-    description.textContent = label.dataset.doc;
-
-    const speed = document.createElement("div");
-    speed.className = "tooltip-speed";
-    const speedLabel = document.createElement("span");
-    speedLabel.className = "tooltip-speed-label";
-    speedLabel.textContent = "Velocidad: ";
-    const speedValue = document.createElement("span");
-    speedValue.className = "tooltip-speed-value";
-    speedValue.dataset.speed = label.dataset.speed;
-    speedValue.textContent = label.dataset.speed;
-    speed.append(speedLabel, speedValue);
-
-    tooltip.replaceChildren(description, speed);
-    tooltip.classList.add("visible");
-    if (event && "clientX" in event) {
-      placeTooltip(event.clientX, event.clientY);
-    } else {
-      const rect = label.getBoundingClientRect();
-      placeTooltip(rect.right, rect.bottom);
-    }
-  }
-
-  function hideTooltip() {
-    tooltip.classList.remove("visible");
-  }
-
-  for (const label of document.querySelectorAll("[data-doc]")) {
-    label.addEventListener("mouseenter", (event) => showTooltip(label, event));
-    label.addEventListener("mousemove", (event) => placeTooltip(event.clientX, event.clientY));
-    label.addEventListener("mouseleave", hideTooltip);
-    label.addEventListener("focus", () => showTooltip(label));
-    label.addEventListener("blur", hideTooltip);
-  }
-
   function formatResults(results) {
     const sections = [];
     if (results.domain.length) sections.push("Dominios:\\n" + results.domain.join("\\n"));
@@ -2238,7 +2232,7 @@ function resultadosScript(): string {
         section.className = "result-section" + (type === "url" ? " urls" : "");
         const heading = document.createElement("h3");
         heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
-        const output = buildResultsOutput(values, type);
+        const output = buildResultsOutput(values, type, scan.sources?.[type]);
         section.append(heading, output);
         body.append(section);
       }
@@ -2246,11 +2240,13 @@ function resultadosScript(): string {
       const nmapSections = nmapResultSections(scan.results.nmap || []);
       if (nmapSections.length) {
         found = true;
+        const nmapSources = unionSource(scan.sources?.nmap);
         for (const [title, output] of nmapSections) {
           const section = document.createElement("div");
           section.className = "result-section";
           const heading = document.createElement("h3");
           heading.textContent = title;
+          setSource(output, nmapSources.length ? nmapSources : ["nmap"], true);
           section.append(heading, output);
           body.append(section);
         }
@@ -2481,15 +2477,17 @@ function resultadoScript(): string {
       section.className = "result-section" + (type === "url" ? " urls" : "");
       const heading = document.createElement("h3");
       heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
-      const output = buildResultsOutput(values, type);
+      const output = buildResultsOutput(values, type, report.sources?.[type]);
       section.append(heading, output);
       informePanel.append(section);
     }
+    const nmapSources = unionSource(report.sources?.nmap);
     for (const [title, output] of nmapResultSections(report.results.nmap || [])) {
       const section = document.createElement("div");
       section.className = "result-section";
       const heading = document.createElement("h3");
       heading.textContent = title;
+      setSource(output, nmapSources.length ? nmapSources : ["nmap"], true);
       section.append(heading, output);
       informePanel.append(section);
     }
