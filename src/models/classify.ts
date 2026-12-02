@@ -5,7 +5,8 @@ export type ResultType =
   | "reversewhois"
   | "ripe"
   | "screenshot"
-  | "nmap";
+  | "nmap"
+  | "firebase";
 
 function isHttpUrl(value: string): boolean {
   if (!/^https?:\/\//i.test(value)) return false;

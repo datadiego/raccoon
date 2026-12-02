@@ -248,7 +248,7 @@ const deleteAllRunRows = db.prepare("DELETE FROM scan_runs");
 function groupedResults(scanId: number): GroupedResults {
   const rows = selectResults.all(scanId) as ResultRow[];
   const grouped: GroupedResults = {
-    domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [],
+    domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [],
   };
   for (const row of rows) {
     // Enlaces guardados antes de tener sección propia se reubican aquí.
@@ -316,7 +316,7 @@ export function saveScan(
     for (const value of results) {
       const trimmed = value.trim();
       const fixedType = moduleType === "reversewhois" || moduleType === "ripe"
-        || moduleType === "screenshot" || moduleType === "nmap"
+        || moduleType === "screenshot" || moduleType === "nmap" || moduleType === "firebase"
         ? moduleType
         : null;
       const type = fixedType ?? classifyResult(trimmed, target);
@@ -354,7 +354,7 @@ export function getScanGroups(): ScanGroup[] {
       error: data.error,
       modules: [...data.modules],
       results: {
-        domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [],
+        domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [],
       },
     });
     fromRun.add(data.id);
@@ -374,7 +374,7 @@ export function getScanGroups(): ScanGroup[] {
         error: "",
         modules: [],
         results: {
-          domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [],
+          domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [],
         },
       };
       groups.set(id, group);
@@ -402,11 +402,12 @@ export function getScanGroups(): ScanGroup[] {
         ripe: new Set<string>(),
         screenshot: new Set<string>(),
         nmap: new Set<string>(),
+        firebase: new Set<string>(),
       };
       seen.set(id, types);
     }
     const results = groupedResults(row.id);
-    for (const type of ["domain", "subdomain", "url", "reversewhois", "ripe", "screenshot", "nmap"] as ResultType[]) {
+    for (const type of ["domain", "subdomain", "url", "reversewhois", "ripe", "screenshot", "nmap", "firebase"] as ResultType[]) {
       for (const value of results[type]) {
         if (types[type].has(value)) continue;
         types[type].add(value);

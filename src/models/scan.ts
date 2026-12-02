@@ -768,6 +768,93 @@ export async function runCtfr(target: string): Promise<string[]> {
   return unique;
 }
 
+/** Convierte el objetivo en la lista de URLs que acepta burningbase (-U). */
+function firebaseUrls(target: string): string[] {
+  return target.split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map((value) => (/^https?:\/\//i.test(value) ? value : "https://" + value))
+    .filter((value) => /^https?:\/\/[A-Za-z0-9._-]+(?:\/[^\s]*)?$/.test(value))
+    .slice(0, 20);
+}
+
+/** Extrae los hallazgos legibles de la salida de `burningbase -m full-scan`. */
+function parseBurningbaseOutput(stdout: string): string[] {
+  const clean = stdout.replace(/\u001b\[[0-9;]*m/g, "");
+  const findings: string[] = [];
+  for (const line of clean.split(/\r?\n/)) {
+    const value = line.trim();
+    if (/^\[OK\]/.test(value)) {
+      findings.push(value.replace(/^\[OK\]\s*/, ""));
+      continue;
+    }
+    if (/^(Anonymous auth|Email auth|Realtime paths|Firestore collections):/.test(value)) {
+      findings.push(value);
+    }
+  }
+  for (const key of ["projectId", "authDomain", "storageBucket", "databaseURL"]) {
+    const match = clean.match(new RegExp('"' + key + '"\\s*:\\s*"([^"]+)"'));
+    if (match) findings.push(key + ": " + match[1]);
+  }
+  return [...new Set(findings)];
+}
+
+/** Lee los JSON que burningbase exporta con `-o`, sin salir de su carpeta. */
+async function readFirebaseResources(dir: string): Promise<{ path: string; content: string }[]> {
+  const resources: { path: string; content: string }[] = [];
+  const glob = new Bun.Glob("**/*.json");
+  for await (const path of glob.scan({ cwd: dir, onlyFiles: true })) {
+    const parts = path.split("/");
+    if (!parts.length || parts.some((part) => !/^[A-Za-z0-9._-]+$/.test(part) || part === "..")) {
+      continue;
+    }
+    try {
+      const content = await Bun.file(`${dir}/${path}`).text();
+      resources.push({ path, content: content.slice(0, 200_000) });
+    } catch {
+      // Un JSON ilegible no descarta el resto de recursos.
+    }
+  }
+  return resources.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Escanea Firebase con burningbase en modo full-scan y expone los JSON encontrados. */
+export async function runBurningbase(target: string): Promise<string[]> {
+  const urls = firebaseUrls(target);
+  if (!urls.length) throw new Error("burningbase necesita un dominio o URL válida.");
+
+  const runId = crypto.randomUUID();
+  const outputDir = `${import.meta.dir}/../../data/burningbase/${runId}`;
+  Bun.spawnSync({
+    cmd: ["mkdir", "-p", outputDir, `${outputDir}/credentials`, `${outputDir}/realtime`, `${outputDir}/firestore`],
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+
+  const stdout = await execute(
+    ["burningbase", "-m", "full-scan", "-U", urls.join(","), "-o", outputDir],
+    "burningbase"
+  );
+  const findings = parseBurningbaseOutput(stdout);
+  const resources = await readFirebaseResources(outputDir);
+
+  const rows: string[] = [];
+  for (const finding of findings) {
+    rows.push(JSON.stringify({ kind: "finding", text: finding }));
+  }
+  for (const resource of resources) {
+    rows.push(JSON.stringify({
+      kind: "resource",
+      id: Buffer.from(`${runId}/${resource.path}`).toString("base64url"),
+      path: resource.path,
+      content: resource.content,
+    }));
+  }
+
+  await saveOutput("burningbase", findings);
+  return rows;
+}
+
 /** Opciones que el formulario envía a cada módulo; cada módulo las valida. */
 export type ModuleOptions = unknown;
 
@@ -793,6 +880,7 @@ export const scanModules: Record<string, ScanModule> = {
   // ReconFTW produce sobre todo subdominios, pero también URLs; saveScan clasifica cada hallazgo.
   reconftw: { resultType: "subdomain", run: runReconFtw },
   nmap: { resultType: "nmap", run: runNmap },
+  burningbase: { resultType: "firebase", run: runBurningbase },
   gowitness: { resultType: "screenshot", run: runGowitness },
   alterx: { resultType: "subdomain", run: runAlterx },
   crtsh: { resultType: "subdomain", run: runCrtSh },
@@ -805,6 +893,9 @@ export const verticalModules = new Set(["dig", "whois"]);
 /** Nmap se ejecuta después del reconocimiento vertical y antes de las capturas. */
 export const nmapModules = new Set(["nmap"]);
 
+/** burningbase se ejecuta en Extras, antes de las capturas finales. */
+export const extraModules = new Set(["burningbase"]);
+
 /** Módulos que necesitan todos los hallazgos previos; van al final de la cola. */
 export const lastModules = new Set(["gowitness"]);
 
@@ -813,6 +904,7 @@ export function orderModules(modules: string[]): string[] {
   const horizontal = modules.filter(
     (module) => !verticalModules.has(module)
       && !nmapModules.has(module)
+      && !extraModules.has(module)
       && !lastModules.has(module)
   );
   return [
@@ -820,6 +912,7 @@ export function orderModules(modules: string[]): string[] {
     ...horizontal.filter((module) => module === "alterx"),
     ...modules.filter((module) => verticalModules.has(module)),
     ...modules.filter((module) => nmapModules.has(module)),
+    ...modules.filter((module) => extraModules.has(module)),
     ...modules.filter((module) => lastModules.has(module)),
   ];
 }
@@ -838,6 +931,7 @@ export const moduleBinaries: Record<string, string[]> = {
   gau: ["gau"],
   reconftw: ["~/reconftw/reconftw.sh"],
   nmap: ["nmap"],
+  burningbase: ["burningbase"],
   gowitness: ["gowitness"],
   alterx: ["alterx", "dnsx"],
   crtsh: ["crt.sh", "httpx"],

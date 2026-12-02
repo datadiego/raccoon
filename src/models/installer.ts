@@ -41,6 +41,7 @@ export const moduleOrder = [
   "nmap",
   "katana",
   "gau",
+  "burningbase",
   "gowitness",
   "reconftw",
 ];
@@ -61,6 +62,7 @@ export const moduleTitles: Record<string, string> = {
   nmap: "nmap",
   katana: "katana",
   gau: "gau",
+  burningbase: "burningbase",
   gowitness: "gowitness",
   reconftw: "ReconFTW",
 };
@@ -187,6 +189,11 @@ const manualSteps: Record<string, { apt: string[]; arch: string[]; dnf: string[]
     arch: ["sudo pacman -S --needed whois"],
     dnf: ["sudo dnf install -y whois"],
   },
+  burningbase: {
+    apt: ["mkdir -p ~/.local/bin && curl -L https://github.com/datadiego/burningbase/releases/latest/download/burningbase-linux-x64 -o ~/.local/bin/burningbase && chmod +x ~/.local/bin/burningbase"],
+    arch: ["mkdir -p ~/.local/bin && curl -L https://github.com/datadiego/burningbase/releases/latest/download/burningbase-linux-x64 -o ~/.local/bin/burningbase && chmod +x ~/.local/bin/burningbase"],
+    dnf: ["mkdir -p ~/.local/bin && curl -L https://github.com/datadiego/burningbase/releases/latest/download/burningbase-linux-x64 -o ~/.local/bin/burningbase && chmod +x ~/.local/bin/burningbase"],
+  },
   nmap: {
     apt: ["sudo apt-get update", "sudo apt-get install -y nmap"],
     arch: ["sudo pacman -S --needed nmap"],
@@ -228,7 +235,8 @@ export function manualCommandGroups(module: string): { label: string; commands: 
     { label: "Fedora/RHEL", commands: steps.dnf },
   ].map((group) => ({
     label: group.label,
-    commands: [group.commands.map(withSudo).join(" && ")],
+    // burningbase se instala en ~/.local/bin sin sudo: usamos la ruta del usuario.
+    commands: [group.commands.map(module === "burningbase" ? (c) => c : withSudo).join(" && ")],
   }));
 }
 

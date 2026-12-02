@@ -382,6 +382,35 @@ const styles = `
   }
   .screenshot-list a:hover .screenshot-thumb { border-color: var(--accent); }
   .screenshot-list a:hover .screenshot-caption { color: var(--text-soft); }
+  /* Recursos de Firebase: hallazgos y un <details> plegable por JSON exportado. */
+  .firebase-report { display: grid; gap: 10px; }
+  .firebase-findings {
+    margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-soft);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .firebase-resource {
+    border: 1px solid var(--border-soft); border-radius: 9px;
+    background: rgba(var(--surface-rgb), .35); overflow: hidden;
+  }
+  .firebase-resource > summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 10px; cursor: pointer; list-style: none;
+    font-family: 'DM Mono', monospace; font-size: 11px; color: var(--accent);
+  }
+  .firebase-resource > summary::-webkit-details-marker { display: none; }
+  .firebase-resource > summary::before { content: "▸"; font-size: 10px; color: var(--muted); }
+  .firebase-resource[open] > summary::before { content: "▾"; }
+  .firebase-resource-name { min-width: 0; overflow-wrap: anywhere; }
+  .firebase-resource-link {
+    flex: none; font-family: Inter, sans-serif; font-size: 10px; text-decoration: none;
+    color: var(--blue); border-bottom: 1px solid rgba(var(--blue-rgb), .35);
+  }
+  .firebase-resource-link:hover { color: var(--text-strong); border-bottom-color: var(--blue); }
+  .firebase-resource pre {
+    margin: 0; padding: 10px; max-height: 360px; overflow: auto;
+    border-top: 1px solid var(--border-soft); white-space: pre-wrap;
+    font-size: 11px; line-height: 1.5; color: var(--text-soft);
+  }
   .result-section.errors h3, .result-section.errors pre { color: var(--red); }
   .empty { margin: 0; font-size: 13px; color: var(--muted); }
 
@@ -698,6 +727,71 @@ function layout(active: string, content: string): string {
         };
       }
 
+      function parseFirebaseValues(values) {
+        const findings = [];
+        const resources = [];
+        for (const value of values) {
+          try {
+            const item = JSON.parse(value);
+            if (item && item.kind === "resource" && item.id && item.path) {
+              resources.push(item);
+              continue;
+            }
+            if (item && item.kind === "finding" && item.text) {
+              findings.push(item.text);
+              continue;
+            }
+          } catch {
+            // Compatibilidad con hallazgos guardados antes de los recursos JSON.
+          }
+          findings.push(value);
+        }
+        return { findings, resources };
+      }
+
+      function buildFirebaseOutput(values) {
+        const data = parseFirebaseValues(values || []);
+        const container = document.createElement("div");
+        container.className = "firebase-report";
+
+        if (data.findings.length) {
+          const findings = document.createElement("pre");
+          findings.className = "firebase-findings";
+          findings.textContent = data.findings.join("\\n");
+          container.append(findings);
+        }
+
+        for (const resource of data.resources) {
+          const details = document.createElement("details");
+          details.className = "firebase-resource";
+          const summary = document.createElement("summary");
+          const name = document.createElement("span");
+          name.className = "firebase-resource-name";
+          name.textContent = resource.path;
+          const link = document.createElement("a");
+          link.className = "firebase-resource-link";
+          link.href = "/f/" + resource.id;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Abrir JSON";
+          summary.append(name, link);
+          details.append(summary);
+
+          let content = resource.content || "";
+          try {
+            content = JSON.stringify(JSON.parse(content), null, 2);
+          } catch {
+            // Si no es JSON válido se muestra el texto tal cual.
+          }
+          const pre = document.createElement("pre");
+          pre.textContent = content;
+          details.append(pre);
+          container.append(details);
+        }
+
+        return container;
+      }
+
       function nmapNode(tag, className, text) {
         const node = document.createElement(tag);
         if (className) node.className = className;
@@ -863,6 +957,7 @@ function layout(active: string, content: string): string {
       }
 
       function buildResultsOutput(values, type) {
+        if (type === "firebase") return buildFirebaseOutput(values);
         if (type === "screenshot") {
           const list = document.createElement("div");
           list.className = "screenshot-list";
@@ -1084,6 +1179,7 @@ function scanScript(): string {
     gau: { label: "gau", subtitle: "URLs históricas", kind: "crawler" },
     reconftw: { label: "ReconFTW", subtitle: "framework completo", kind: "suite" },
     nmap: { label: "nmap", subtitle: "puertos, servicios y SO", kind: "nmap" },
+    burningbase: { label: "burningbase", subtitle: "configuración Firebase", kind: "firebase" },
     gowitness: { label: "gowitness", subtitle: "capturas full-page", kind: "crawler" },
   };
 
@@ -1135,6 +1231,10 @@ function scanScript(): string {
       { tag: "circle", cx: 12, cy: 12, r: 1.5 },
       { tag: "path", d: "M12 12 19 5" },
     ],
+    firebase: [
+      { tag: "path", d: "M12 3c1 3-1 4-1 6 0 1.2.8 2 1.8 2.2C13.5 12.8 15 14.2 15 16.5A5 5 0 0 1 5 16.5c0-2.8 2-4.5 3.2-6.1.4 1.3 1.2 2 2 2.2-.8-2.3.4-4.5 1.8-6.2Z" },
+      { tag: "path", d: "M10 20a3.5 3.5 0 0 0 7-1c0-2.3-2-4-3-5-.3 1.6-1.3 2.5-2.5 3.2-.8.5-1.5 1.5-1.5 2.8Z" },
+    ],
   };
 
   function makeFlowIcon(kind) {
@@ -1160,16 +1260,19 @@ function scanScript(): string {
       .map((checkbox) => checkbox.value);
     const vertical = new Set(["dig", "whois"]);
     const nmapSet = new Set(["nmap"]);
+    const extras = new Set(["burningbase"]);
     const last = new Set(["gowitness"]);
     const horizontal = selected.filter(
-      (module) => !vertical.has(module) && !nmapSet.has(module) && !last.has(module)
+      (module) => !vertical.has(module) && !nmapSet.has(module)
+        && !extras.has(module) && !last.has(module)
     );
-    // Horizontal, alterx, vertical, nmap y, al final, gowitness con todos los hallazgos.
+    // Horizontal, alterx, vertical, nmap, extras y, al final, gowitness.
     return [
       ...horizontal.filter((module) => module !== "alterx"),
       ...horizontal.filter((module) => module === "alterx"),
       ...selected.filter((module) => vertical.has(module)),
       ...selected.filter((module) => nmapSet.has(module)),
+      ...selected.filter((module) => extras.has(module)),
       ...selected.filter((module) => last.has(module)),
     ];
   }
@@ -1565,6 +1668,12 @@ function scanScript(): string {
     if (results.screenshot?.length) {
       sections.push("Capturas:\\n" + results.screenshot.map(() => "Ver captura").join("\\n"));
     }
+    if (results.firebase?.length) {
+      const data = parseFirebaseValues(results.firebase);
+      const lines = data.findings.slice();
+      for (const resource of data.resources) lines.push(resource.path + " (JSON)");
+      sections.push("Firebase:\\n" + lines.join("\\n"));
+    }
     if (results.nmap?.length) {
       const data = parseNmapValues(results.nmap);
       const lines = [];
@@ -1576,7 +1685,6 @@ function scanScript(): string {
         lines.push((host.key || "host") + ": "
           + (ports.length ? ports.join(", ") : (host.state || "sin puertos")));
       }
-      if (data.raw?.text) lines.push("Raw (-oN):\\n" + data.raw.text);
       sections.push("Nmap:\\n" + lines.join("\\n"));
     }
     return sections.length ? sections.join("\\n\\n") : "Sin resultados.";
@@ -1927,6 +2035,13 @@ export async function scanPage(): Promise<string> {
     <div class="module-grid">
       <div class="module-group" data-module-section>
         <div class="module-group-head">
+          <h3>Firebase</h3>
+          <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
+        </div>
+        ${await moduleCheckbox("burningbase", "burningbase", "Busca la configuración de Firebase en el objetivo y ejecuta un full-scan: prueba autenticación anónima y por email, y consulta Realtime Database y Firestore. *CUIDADO*: es activo y genera tráfico contra el proyecto Firebase. Repositorio: https://github.com/datadiego/burningbase", "varía dependiendo del sitio")}
+      </div>
+      <div class="module-group" data-module-section>
+        <div class="module-group-head">
           <h3>Screenshots</h3>
           <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
         </div>
@@ -2076,7 +2191,7 @@ function resultadosScript(): string {
 
       let found = false;
       for (const [type, title] of [
-        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"]
+        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"], ["firebase", "Firebase"]
       ]) {
         const values = scan.results[type];
         if (!values.length) continue;
@@ -2263,6 +2378,12 @@ function resultadoScript(): string {
     if (results.screenshot?.length) {
       sections.push("Capturas:\\n" + results.screenshot.map(() => "Ver captura").join("\\n"));
     }
+    if (results.firebase?.length) {
+      const data = parseFirebaseValues(results.firebase);
+      const lines = data.findings.slice();
+      for (const resource of data.resources) lines.push(resource.path + " (JSON)");
+      sections.push("Firebase:\\n" + lines.join("\\n"));
+    }
     if (results.nmap?.length) {
       const data = parseNmapValues(results.nmap);
       const lines = [];
@@ -2310,7 +2431,7 @@ function resultadoScript(): string {
     informePanel.append(duration, total);
 
     for (const [type, title] of [
-      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"]
+      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"], ["firebase", "Firebase"]
     ]) {
       const values = report.results[type];
       if (!values.length) continue;
@@ -2343,6 +2464,7 @@ function resultadoScript(): string {
     if (!report.error && !report.results.domain.length && !report.results.subdomain.length
       && !report.results.url.length && !report.results.reversewhois.length
       && !report.results.ripe.length && !report.results.screenshot.length
+      && !report.results.firebase?.length
       && !nmapResultSections(report.results.nmap || []).length) {
       const output = document.createElement("pre");
       output.textContent = "Sin resultados.";
@@ -2386,7 +2508,8 @@ function resultadoScript(): string {
       const meta = document.createElement("span");
       meta.className = "raw-tool-meta";
       const count = scan.results.domain.length + scan.results.subdomain.length
-        + (scan.results.nmap?.length || 0);
+        + (scan.results.nmap?.length || 0)
+        + (scan.results.firebase?.length || 0);
       meta.textContent = count + " resultados · " + formatDuration(scan.duration_ms);
       const copy = document.createElement("button");
       copy.className = "btn btn-sm btn-ghost";

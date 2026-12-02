@@ -62,3 +62,37 @@ export function screenshotById(c: Context) {
   }
   return serveScreenshot(name);
 }
+
+/** Sirve un JSON exportado por burningbase, validando cada segmento de la ruta. */
+export async function firebaseResource(c: Context) {
+  const id = (c.req.param("id") ?? "").trim();
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) {
+    return new Response("No encontrado", { status: 404 });
+  }
+
+  let relative: string;
+  try {
+    const base64 = id.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - id.length % 4) % 4);
+    relative = atob(base64);
+  } catch {
+    return new Response("No encontrado", { status: 404 });
+  }
+
+  const parts = relative.split("/");
+  if (!parts.length || parts.some((part) => !/^[A-Za-z0-9._-]+$/.test(part) || part === "..")) {
+    return new Response("No encontrado", { status: 404 });
+  }
+
+  const file = Bun.file(`${import.meta.dir}/../../data/burningbase/${relative}`);
+  if (!(await file.exists())) {
+    return new Response("No encontrado", { status: 404 });
+  }
+
+  return new Response(file, {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": "inline",
+      "Cache-Control": "no-cache",
+    },
+  });
+}

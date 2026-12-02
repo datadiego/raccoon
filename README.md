@@ -92,7 +92,7 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
   crea el informe y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`,
   `Sublist3r`, `Reverse WHOIS`, `RIPE`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`,
-  `dig`, `whois`, `katana`, `gau`, `reconftw`, `nmap` y `gowitness` (siempre el último)); responde
+  `dig`, `whois`, `katana`, `gau`, `reconftw`, `nmap`, `burningbase` y `gowitness` (siempre el último)); responde
   enseguida con `{ "groupId", "target", "modules" }`. El objeto `options.nmap` es opcional y se
   valida con la misma allowlist del formulario; las capturas se activan marcando el módulo
   `gowitness`, que ya está en su propia sección **Extras**.
@@ -103,6 +103,7 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
   de ejecución.
 - `GET /success.mp3`: aviso sonoro que suena al terminar un escaneo.
 - `GET /screenshots/:name`: sirve una captura de `data/screenshots` (requiere sesión).
+- `GET /f/:id`: sirve un JSON exportado por burningbase desde `data/burningbase` (requiere sesión).
 - `DELETE /api/scans/:id`: borra un escaneo y sus hallazgos.
 - `DELETE /api/scans`: borra todos los escaneos y sus hallazgos.
 
@@ -115,7 +116,7 @@ del `PATH` como rutas propias, como `~/reconftw/reconftw.sh`. Los grupos se orga
 bloques colapsables, abiertos por defecto: **Reconocimiento horizontal** (Subdominios, Dominios,
 Crawlers e Integral), **Reconocimiento vertical** (DNS con `dig`/`whois` y, debajo, la tarjeta
 **Puertos y servicios** con Nmap; al tener un solo módulo, no lleva botón **Seleccionar todos**) y
-**Extras** (Screenshots con gowitness, al final de todo). Dentro de la tarjeta de nmap,
+**Extras** (Firebase con burningbase y Screenshots con gowitness, al final de todo). Dentro de la tarjeta de nmap,
 están los perfiles `quick`, `hosts`, `deep`, `service`, `full` y `custom`, puertos, timing
 (`-T0`…`-T5`), timeouts general y por host, todas las banderas de nmap-atlas agrupadas por técnica,
 servicios/SO, descubrimiento/puertos y DNS/red/salida. Para reducir la altura, los scripts NSE van
@@ -305,6 +306,27 @@ y scripts NSE); los recuentos agregados de puertos (por ejemplo, `976 puertos fi
 en esta sección, no en **IPs**. La vista **Raw** incluye el comando, el resumen, los hosts y la salida
 `-oN`.
 
+
+### burningbase
+
+- [Repositorio](https://github.com/datadiego/burningbase)
+
+Se ejecuta en **Extras**, antes de las capturas. Toma el objetivo como dominio o URL (se le
+antepone `https://` si falta) y lanza el modo activo `full-scan`:
+
+```sh
+burningbase -m full-scan -U https://target.com
+```
+
+*CUIDADO*: prueba autenticación anónima y por email contra Firebase y consulta Realtime Database y
+Firestore, por lo que genera tráfico real contra el proyecto. Los hallazgos (`[OK]` y el resumen)
+se limpian de ANSI y se guardan en `data/burningbase-output.txt`; los JSON que exporta la
+herramienta (`config.json`, credenciales, Realtime y Firestore) quedan en
+`data/burningbase/<lanzamiento>/`. En la sección **Firebase** del informe se listan los hallazgos
+y cada JSON aparece en un bloque plegable con su contenido formateado y un enlace **Abrir JSON**
+(`/f/:id`) para verlo aparte. Se instala desde **Configuración → Módulos** con el binario release
+de Linux x64 en `~/.local/bin/burningbase`.
+
 ### gowitness
 
 - [Repositorio](https://github.com/sensepost/gowitness)
@@ -371,9 +393,9 @@ target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
 `analyticsrelationships`, `cero`, `dig`,
 `whois` y `katana` → dominios; `katana` también produce URLs del crawl, `gau` → URLs,
 `Reverse WHOIS` → `reversewhois`, `RIPE` → `ripe`, `reconftw` → subdominios y URLs y
-`gowitness` → `screenshot`, `nmap` → `nmap`) y se guarda en
+`gowitness` → `screenshot`, `nmap` → `nmap`, `burningbase` → `firebase`) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
-`domain`, `subdomain`, `url`, `reversewhois`, `ripe`, `screenshot` o `nmap` (las URLs conservan mayúsculas,
+`domain`, `subdomain`, `url`, `reversewhois`, `ripe`, `screenshot`, `nmap` o `firebase` (las URLs conservan mayúsculas,
 query y fragmentos). En
 `/resultados` aparece una entrada por lanzamiento (target y hora) con el informe total de todos
 sus módulos: `Tiempo total` (suma de lo que tardó cada módulo), recuento de

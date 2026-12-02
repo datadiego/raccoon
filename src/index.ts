@@ -54,6 +54,7 @@ app.get("/configuracion", pages.showConfiguracion);
 app.get("/success.mp3", audio.success);
 app.get("/screenshots/:name", assets.screenshot);
 app.get("/s/:id", assets.screenshotById);
+app.get("/f/:id", assets.firebaseResource);
 
 app.get("/api/resolvers", resolvers.list);
 app.post("/api/resolvers/validate", resolvers.validate);

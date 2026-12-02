@@ -98,9 +98,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
   `dig` → `domain`, `whois` → `domain`, `katana` → `domain` (y además URLs del crawl),
-  `gau` → `url`, `reconftw` → `subdomain` (y además URLs), `nmap` → `nmap` y `gowitness` →
-  `screenshot` (`saveScan` clasifica cada hallazgo salvo los tipos fijos, que ahora incluyen
-  `nmap`).
+  `gau` → `url`, `reconftw` → `subdomain` (y además URLs), `nmap` → `nmap`,
+  `burningbase` → `firebase` y `gowitness` → `screenshot` (`saveScan` clasifica cada hallazgo salvo
+  los tipos fijos, que ahora incluyen `nmap` y `firebase`).
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
@@ -146,6 +146,22 @@ Los servidores dns validos deben almacenarse en sqlite.
   `object-fit: cover` y `object-position: top center` (130 px en móvil): las capturas muy altas se
   cortan en lugar de estirar su tarjeta y desajustar la fila. El `src` lleva `?v=<Date.now()>` para
   evitar que el navegador reutilice una carga fallida cacheada.
+- `burningbase` es un módulo de **Extras** con `ResultType` propio (`firebase`). Ejecuta
+  `burningbase -m full-scan -U https://<target>` con `Bun.spawn` array, sin shell; el objetivo
+  acepta dominios o URLs separadas por comas y se les antepone `https://` si falta. Es activo:
+  prueba autenticación anónima y por email y consulta Realtime Database y Firestore; el tooltip
+  avisa con `*CUIDADO*`. `parseBurningbaseOutput()` limpia ANSI y extrae las líneas `[OK]`, el
+  resumen y las claves de configuración visibles; guarda `data/burningbase-output.txt`. La
+  ejecución añade `-o data/burningbase/<uuid>/` y `readFirebaseResources()` recoge los JSON
+  exportados como filas `{ kind: "resource", id, path, content }`; los hallazgos van como
+  `{ kind: "finding", text }`. La sección **Firebase** (`buildFirebaseOutput()` en el script
+  compartido) muestra los hallazgos y un `<details class="firebase-resource">` por JSON con el
+  contenido formateado y un enlace `/f/:id` servido por `assets.firebaseResource()`. Va en `extraModules`, antes de
+  `lastModules` (`gowitness`), con espejo en `executionOrder()`. `moduleBinaries.burningbase =
+  ["burningbase"]` y se instala desde **Configuración → Módulos** con el binario release Linux x64
+  en `~/.local/bin/burningbase` (comandos manuales para apt/arch/dnf). Repo:
+  https://github.com/datadiego/burningbase.
+
 - `nmap` es un módulo nuevo con `ResultType` propio. `src/models/nmap.ts` concentra los perfiles
   exactos de nmap-atlas (`quick` = `-F --open`, `hosts` = `-sn -n --max-retries=1`,
   `deep` = `-sn -PR -PE -PP -PM -PS80,443,5223 -PA80,443 -PU5353,1900 -n --max-retries=2`,
