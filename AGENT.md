@@ -158,8 +158,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   miniatura (`.screenshot-caption`), además de `title` y `alt`. La galería usa
   `grid-template-columns: repeat(2, minmax(0, 1fr))` (dos por fila). La imagen usa `height: 180 px`,
   `object-fit: cover` y `object-position: top center` (130 px en móvil): las capturas muy altas se
-  cortan en lugar de estirar su tarjeta y desajustar la fila. El `src` lleva `?v=<Date.now()>` para
-  evitar que el navegador reutilice una carga fallida cacheada.
+  cortan en lugar de estirar su tarjeta y desajustar la fila. El `src` ya no lleva `?v=<Date.now()>`:
+  las imágenes son `loading="lazy"` y se revalidan con `ETag`/`Last-Modified` (304 si no cambiaron).
 - `burningbase` es un módulo de **Extras** con `ResultType` propio (`firebase`). Ejecuta
   `burningbase -m full-scan -U https://<target>` con `Bun.spawn` array, sin shell; el objetivo
   acepta dominios o URLs separadas por comas y se les antepone `https://` si falta. Es activo:
@@ -305,8 +305,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   en el nodo correspondiente del esquema de `/scan` (`.flow-node.error`). En `/scan` el texto de
   cada módulo fallado incluye `Error: ...` y ya no se repite el global salvo errores fuera de la
   cola.
-- `/resultados` y `/scan?scan=<id>` consultan `/api/scans` y `/api/scan-runs/:id` cada 1,5 s
-  mientras haya lanzamientos `running` (`GET /api/scan-runs/:id` en `controllers/run.ts`). En
+- `/resultados` y `/resultados/:id` consultan `/api/scans` y `/api/scans/:id` cada 2,5 s
+  mientras haya lanzamientos `running`; `/scan?scan=<id>` consulta `/api/scan-runs/:id` cada
+  1,5 s (`GET /api/scan-runs/:id` en `controllers/run.ts`). En
   resultados los informes en curso llevan `.result-item.running` y un badge **En curso** con el
   módulo actual; al hacer clic en su `<summary>` se navega a `/scan?scan=<id>` en vez de
   desplegarse. Los informes terminados navegan a `/resultados/<id>`. Esa vista de scan rellena
@@ -336,6 +337,13 @@ Los servidores dns validos deben almacenarse en sqlite.
   clase `.source-item`; las secciones Nmap usan la unión de `sources.nmap` con `nmap` como
   respaldo. El tooltip compartido de `layout()` delega en `[data-source]` y reutiliza
   `.module-tooltip`, que ahora se crea en el script común para que funcione en todas las vistas.
+- Rendimiento en LAN: `getScanGroups()` obtiene todos los `scan_results` en una sola consulta
+  (`groupedResultsByScan()`) en vez de una por módulo, y `app.use(compress())` comprime HTML/JSON
+  (las capturas no se tocan). En el front, `/resultados` reconcilia el DOM con un `Map` de nodos:
+  los informes cerrados no se reconstruyen y un informe en curso solo se sustituye si cambia su
+  firma JSON. El detalle hace lo mismo con el informe y los bloques Raw. Las capturas usan
+  `loading="lazy"`, conservan su nodo entre polls y se sirven con `ETag`/`Last-Modified` y
+  `Cache-Control: private, no-cache`, devolviendo 304 cuando no cambiaron.
 - El selector `.layout-switch` usa `role="group"`/`aria-pressed` y la clase `.active` (patrón del
   `Toolbar.tsx` de nmap-atlas). `setMode` alterna los paneles **Informe** y **Raw** y usa
   `history.replaceState` para reflejar el modo en la URL: `?view=raw` para Raw, sin parámetro

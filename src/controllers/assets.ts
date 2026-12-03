@@ -19,7 +19,7 @@ export function logoMinimal() {
   });
 }
 
-async function serveScreenshot(name: string) {
+async function serveScreenshot(c: Context, name: string) {
   if (!/^[A-Za-z0-9._-]+$/.test(name) || name.includes("..")) {
     return new Response("No encontrado", { status: 404 });
   }
@@ -30,17 +30,24 @@ async function serveScreenshot(name: string) {
   }
 
   const contentType = name.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
-  return new Response(file, {
-    headers: {
-      "Content-Type": contentType,
-      "Cache-Control": "no-cache",
-    },
-  });
+  const etag = `"${file.size.toString(16)}-${file.lastModified.toString(16)}"`;
+  const headers = {
+    "Content-Type": contentType,
+    // Se revalida con ETag: si la captura no cambió, la respuesta es un 304 mínimo.
+    "Cache-Control": "private, no-cache",
+    "ETag": etag,
+    "Last-Modified": new Date(file.lastModified).toUTCString(),
+  };
+
+  if (c.req.header("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(file, { headers });
 }
 
 /** Sirve las capturas generadas por gowitness, protegidas por la sesión de la app. */
 export function screenshot(c: Context) {
-  return serveScreenshot((c.req.param("name") ?? "").trim());
+  return serveScreenshot(c, (c.req.param("name") ?? "").trim());
 }
 
 /**
@@ -60,7 +67,7 @@ export function screenshotById(c: Context) {
   } catch {
     return new Response("No encontrado", { status: 404 });
   }
-  return serveScreenshot(name);
+  return serveScreenshot(c, name);
 }
 
 /** Sirve un JSON exportado por burningbase, validando cada segmento de la ruta. */

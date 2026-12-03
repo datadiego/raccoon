@@ -247,6 +247,13 @@ export type ScanGroup = {
   sources: ResultSources;
 };
 
+function emptyGroupedResults(): GroupedResults {
+  return {
+    domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [],
+    nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
+  };
+}
+
 function emptyResultSources(): ResultSources {
   return {
     domain: {}, subdomain: {}, url: {}, reversewhois: {}, ripe: {}, screenshot: {},
@@ -302,6 +309,9 @@ const selectScan = db.prepare(
 const selectResults = db.prepare(
   "SELECT type, value FROM scan_results WHERE scan_id = ? ORDER BY id"
 );
+const selectAllResults = db.prepare(
+  "SELECT scan_id, type, value FROM scan_results ORDER BY scan_id ASC, id ASC"
+);
 const deleteScanResults = db.prepare("DELETE FROM scan_results WHERE scan_id = ?");
 const deleteScanRow = db.prepare("DELETE FROM scans WHERE id = ?");
 const selectScanIdsByGroup = db.prepare("SELECT id FROM scans WHERE scan_group_id = ?");
@@ -344,6 +354,29 @@ function groupedResults(scanId: number): GroupedResults {
     grouped[type].push(row.value);
   }
   return grouped;
+}
+
+/** Agrupa de una sola consulta los resultados de todos los escaneos. */
+function groupedResultsByScan(): Map<number, GroupedResults> {
+  const rows = selectAllResults.all() as (ResultRow & { scan_id: number })[];
+  const byScan = new Map<number, GroupedResults>();
+  for (const row of rows) {
+    let grouped = byScan.get(row.scan_id);
+    if (!grouped) {
+      grouped = {
+        domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
+      };
+      byScan.set(row.scan_id, grouped);
+    }
+    // Enlaces guardados antes de tener sección propia se reubican aquí.
+    const type = row.type === "url" && row.value.startsWith("https://viewdns.info/reversewhois/?q=")
+      ? "reversewhois"
+      : row.type === "url" && row.value.startsWith("https://apps.db.ripe.net/db-web-ui/query?")
+        ? "ripe"
+        : row.type;
+    grouped[type].push(row.value);
+  }
+  return byScan;
 }
 
 function toScan(row: ScanRow): Scan {
@@ -454,6 +487,7 @@ export function getScanGroups(): ScanGroup[] {
     fromRun.add(data.id);
   }
 
+  const resultsByScan = groupedResultsByScan();
   for (const row of selectScansAsc.all() as ScanRow[]) {
     const id = row.scan_group_id || String(row.id);
     let group = groups.get(id);
@@ -505,7 +539,7 @@ export function getScanGroups(): ScanGroup[] {
       };
       seen.set(id, types);
     }
-    const results = groupedResults(row.id);
+    const results = resultsByScan.get(row.id) ?? emptyGroupedResults();
     for (const type of ["domain", "subdomain", "url", "reversewhois", "ripe", "screenshot", "nmap", "firebase", "ip", "asn", "iprange", "whois"] as ResultType[]) {
       for (const value of results[type]) {
         const modules = group.sources[type][value] ?? (group.sources[type][value] = []);

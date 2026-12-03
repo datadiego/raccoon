@@ -718,7 +718,6 @@ function layout(active: string, content: string): string {
       </button>
     </header>
     <script>
-      const thumbCacheKey = Date.now();
       function screenshotId(name) {
         return btoa(name).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
       }
@@ -1060,9 +1059,10 @@ function layout(active: string, content: string): string {
             link.href = assetPath;
             setSource(link, sources?.[value]);
             const image = document.createElement("img");
-            image.src = assetPath + "?v=" + thumbCacheKey;
+            image.src = assetPath;
             image.className = "screenshot-thumb";
             image.decoding = "async";
+            image.loading = "lazy";
             image.alt = source ? "Captura de " + source : "Captura";
             if (source) {
               link.title = source;
@@ -2166,6 +2166,8 @@ function resultadosScript(): string {
   const targetId = new URLSearchParams(location.search).get("scan");
   const openState = new Map();
   const previousStatus = new Map();
+  const items = new Map();
+  const signatures = new Map();
   let pollTimer = null;
   let firstRender = true;
   let audio = null;
@@ -2204,140 +2206,187 @@ function resultadosScript(): string {
     list.replaceChildren(empty);
   }
 
-  function render(data) {
-    list.replaceChildren();
+  function buildItem(scan, justFinished) {
+    const running = scan.status === "running";
+    const isLatest = scan.id === targetId;
+    const item = document.createElement("details");
+    item.dataset.id = scan.id;
+    const classes = ["result-item"];
+    if (isLatest) classes.push("highlight");
+    if (running) classes.push("running");
+    item.className = classes.join(" ");
+    item.open = openState.has(scan.id)
+      ? openState.get(scan.id)
+      : (isLatest && (firstRender || justFinished));
+    item.addEventListener("toggle", () => openState.set(scan.id, item.open));
 
+    const summary = document.createElement("summary");
+    const label = document.createElement("span");
+    label.textContent = scan.target + " — " + scan.created_at;
+    if (running || scan.status === "error") {
+      const badge = document.createElement("span");
+      badge.className = "run-badge" + (scan.status === "error" ? " error" : "");
+      badge.textContent = running
+        ? "En curso" + (scan.current_module ? " · " + scan.current_module : "")
+        : "Error";
+      label.prepend(badge);
+    }
+    summary.append(label);
+
+    // En curso vuelve a /scan con la salida parcial; terminado abre su vista detalle.
+    summary.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      location.href = running
+        ? "/scan?scan=" + encodeURIComponent(scan.id)
+        : "/resultados/" + encodeURIComponent(scan.id);
+    });
+
+    const removeButton = document.createElement("button");
+    removeButton.className = "btn btn-sm btn-ghost btn-danger";
+    removeButton.type = "button";
+    removeButton.textContent = "Borrar";
+    removeButton.addEventListener("click", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      removeButton.disabled = true;
+      try {
+        await request("/api/scans/" + scan.id, { method: "DELETE" });
+        item.remove();
+        items.delete(scan.id);
+        signatures.delete(scan.id);
+        previousStatus.delete(scan.id);
+        openState.delete(scan.id);
+        showStatus("");
+        if (!list.querySelector(".result-item")) load();
+      } catch (error) {
+        removeButton.disabled = false;
+        showStatus(error.message);
+      }
+    });
+    summary.append(removeButton);
+    item.append(summary);
+
+    const body = document.createElement("div");
+    body.className = "result-body";
+
+    const duration = document.createElement("p");
+    duration.className = "report-duration";
+    duration.textContent = "Tiempo total: " + formatDuration(scan.duration_ms);
+    body.append(duration);
+
+    const total = document.createElement("p");
+    total.className = "report-total";
+    total.textContent = scan.results.domain.length + " dominios · "
+      + scan.results.subdomain.length + " subdominios";
+    body.append(total);
+
+    let found = false;
+    for (const [type, title] of [
+      ["domain", "Dominios"], ["subdomain", "Subdominios"], ["ip", "Direcciones IP"], ["asn", "ASN"], ["iprange", "Rangos IP"], ["whois", "WHOIS"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"], ["firebase", "Firebase"]
+    ]) {
+      const values = scan.results[type];
+      if (!values.length) continue;
+      found = true;
+      const section = document.createElement("div");
+      section.className = "result-section" + (type === "url" ? " urls" : "");
+      const heading = document.createElement("h3");
+      heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
+      const output = buildResultsOutput(values, type, scan.sources?.[type]);
+      section.append(heading, output);
+      body.append(section);
+    }
+
+    const nmapSections = nmapResultSections(scan.results.nmap || []);
+    if (nmapSections.length) {
+      found = true;
+      const nmapSources = unionSource(scan.sources?.nmap);
+      for (const [title, output] of nmapSections) {
+        const section = document.createElement("div");
+        section.className = "result-section";
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        setSource(output, nmapSources.length ? nmapSources : ["nmap"], true);
+        section.append(heading, output);
+        body.append(section);
+      }
+    }
+
+    if (scan.error) {
+      found = true;
+      const section = document.createElement("div");
+      section.className = "result-section errors";
+      const heading = document.createElement("h3");
+      heading.textContent = "Errores";
+      const output = document.createElement("pre");
+      output.textContent = scan.error;
+      section.append(heading, output);
+      body.append(section);
+    }
+
+    if (!found) {
+      const output = document.createElement("pre");
+      output.textContent = "Sin resultados.";
+      body.append(output);
+    }
+
+    item.append(body);
+    return item;
+  }
+
+  // Solo se reconstruye el bloque que está en curso o acaba de terminar. Los
+  // informes ya cerrados conservan sus nodos e imágenes, sin volver a pedirlas.
+  function render(data) {
     if (data.scans.length === 0) {
+      items.clear();
+      signatures.clear();
+      list.replaceChildren();
       showEmpty();
       firstRender = false;
       return;
     }
 
+    const ids = new Set(data.scans.map((scan) => scan.id));
+    for (const [id, item] of items) {
+      if (ids.has(id)) continue;
+      item.remove();
+      items.delete(id);
+      signatures.delete(id);
+      previousStatus.delete(id);
+      openState.delete(id);
+    }
+
+    const ordered = [];
     for (const scan of data.scans) {
-      const running = scan.status === "running";
-      const isLatest = scan.id === targetId;
-      const item = document.createElement("details");
-      const classes = ["result-item"];
-      if (isLatest) classes.push("highlight");
-      if (running) classes.push("running");
-      item.className = classes.join(" ");
-      const justFinished = previousStatus.get(scan.id) === "running" && scan.status !== "running";
-      item.open = openState.has(scan.id)
-        ? openState.get(scan.id)
-        : (isLatest && (firstRender || justFinished));
-      item.addEventListener("toggle", () => openState.set(scan.id, item.open));
-
-      const summary = document.createElement("summary");
-      const label = document.createElement("span");
-      label.textContent = scan.target + " — " + scan.created_at;
-      if (running || scan.status === "error") {
-        const badge = document.createElement("span");
-        badge.className = "run-badge" + (scan.status === "error" ? " error" : "");
-        badge.textContent = running
-          ? "En curso" + (scan.current_module ? " · " + scan.current_module : "")
-          : "Error";
-        label.prepend(badge);
-      }
-      summary.append(label);
-
-      // En curso vuelve a /scan con la salida parcial; terminado abre su vista detalle.
-      summary.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        location.href = running
-          ? "/scan?scan=" + encodeURIComponent(scan.id)
-          : "/resultados/" + encodeURIComponent(scan.id);
-      });
-
-      const removeButton = document.createElement("button");
-      removeButton.className = "btn btn-sm btn-ghost btn-danger";
-      removeButton.type = "button";
-      removeButton.textContent = "Borrar";
-      removeButton.addEventListener("click", async (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        removeButton.disabled = true;
-        try {
-          await request("/api/scans/" + scan.id, { method: "DELETE" });
-          item.remove();
-          showStatus("");
-          if (!list.querySelector(".result-item")) load();
-        } catch (error) {
-          removeButton.disabled = false;
-          showStatus(error.message);
+      const previous = previousStatus.get(scan.id);
+      const justFinished = previous === "running" && scan.status !== "running";
+      const existing = items.get(scan.id);
+      // Solo se reconstruye un escaneo en curso cuando sus datos cambian; así
+      // el polling no recrea nodos ni capturas si no hay novedades.
+      const signature = scan.status === "running" ? JSON.stringify(scan) : "";
+      const changed = scan.status === "running" && signatures.get(scan.id) !== signature;
+      let item = existing;
+      if (!existing || justFinished || changed) {
+        // Conserva el estado abierto/cerrado si hay que sustituir el nodo.
+        if (existing && (existing.open || openState.has(scan.id))) {
+          openState.set(scan.id, existing.open);
         }
-      });
-      summary.append(removeButton);
-      item.append(summary);
-
-      const body = document.createElement("div");
-      body.className = "result-body";
-
-      const duration = document.createElement("p");
-      duration.className = "report-duration";
-      duration.textContent = "Tiempo total: " + formatDuration(scan.duration_ms);
-      body.append(duration);
-
-      const total = document.createElement("p");
-      total.className = "report-total";
-      total.textContent = scan.results.domain.length + " dominios · "
-        + scan.results.subdomain.length + " subdominios";
-      body.append(total);
-
-      let found = false;
-      for (const [type, title] of [
-        ["domain", "Dominios"], ["subdomain", "Subdominios"], ["ip", "Direcciones IP"], ["asn", "ASN"], ["iprange", "Rangos IP"], ["whois", "WHOIS"], ["url", "URLs"], ["reversewhois", "Reverse Whois"], ["ripe", "RIPE"], ["screenshot", "Capturas"], ["firebase", "Firebase"]
-      ]) {
-        const values = scan.results[type];
-        if (!values.length) continue;
-        found = true;
-        const section = document.createElement("div");
-        section.className = "result-section" + (type === "url" ? " urls" : "");
-        const heading = document.createElement("h3");
-        heading.textContent = type === "url" ? title + " (" + values.length + ")" : title;
-        const output = buildResultsOutput(values, type, scan.sources?.[type]);
-        section.append(heading, output);
-        body.append(section);
+        const fresh = buildItem(scan, justFinished);
+        if (existing) existing.replaceWith(fresh);
+        item = fresh;
+        items.set(scan.id, item);
       }
-
-      const nmapSections = nmapResultSections(scan.results.nmap || []);
-      if (nmapSections.length) {
-        found = true;
-        const nmapSources = unionSource(scan.sources?.nmap);
-        for (const [title, output] of nmapSections) {
-          const section = document.createElement("div");
-          section.className = "result-section";
-          const heading = document.createElement("h3");
-          heading.textContent = title;
-          setSource(output, nmapSources.length ? nmapSources : ["nmap"], true);
-          section.append(heading, output);
-          body.append(section);
-        }
-      }
-
-      if (scan.error) {
-        found = true;
-        const section = document.createElement("div");
-        section.className = "result-section errors";
-        const heading = document.createElement("h3");
-        heading.textContent = "Errores";
-        const output = document.createElement("pre");
-        output.textContent = scan.error;
-        section.append(heading, output);
-        body.append(section);
-      }
-
-      if (!found) {
-        const output = document.createElement("pre");
-        output.textContent = "Sin resultados.";
-        body.append(output);
-      }
-
-      item.append(body);
-      list.append(item);
-
-      if (justFinished && isLatest) playAudio();
+      if (scan.status === "running") signatures.set(scan.id, signature);
+      else signatures.delete(scan.id);
+      ordered.push(item);
+      if (justFinished && scan.id === targetId) playAudio();
       previousStatus.set(scan.id, scan.status);
+    }
+
+    const current = Array.from(list.children);
+    if (current.length !== ordered.length
+      || current.some((node, index) => node !== ordered[index])) {
+      list.replaceChildren(...ordered);
     }
     firstRender = false;
   }
@@ -2349,7 +2398,7 @@ function resultadosScript(): string {
       pollTimer = setTimeout(() => {
         pollTimer = null;
         load();
-      }, 1500);
+      }, 2500);
     }
   }
 
@@ -2360,6 +2409,7 @@ function resultadosScript(): string {
       await request("/api/scans", { method: "DELETE" });
       openState.clear();
       previousStatus.clear();
+      signatures.clear();
       await load();
       showStatus("Resultados borrados.", true);
     } catch (error) {
@@ -2403,6 +2453,8 @@ function resultadoScript(): string {
   const requested = new URLSearchParams(location.search).get("view");
   let mode = requested === "raw" || requested === "informe" ? requested : "informe";
   let timer = null;
+  let lastReport = "";
+  let lastScans = "";
 
   function setMode(next) {
     mode = next;
@@ -2652,11 +2704,21 @@ function resultadoScript(): string {
   async function load() {
     try {
       const data = await request("/api/scans/" + encodeURIComponent(id));
-      renderHead(data.report);
-      renderInforme(data.report);
-      renderRaw(data.scans);
+      // No se reconstruye el informe si el polling no trae cambios: así no se
+      // vuelven a pedir las capturas ni se pierde el estado de los desplegables.
+      const reportSignature = JSON.stringify(data.report);
+      if (reportSignature !== lastReport) {
+        renderHead(data.report);
+        renderInforme(data.report);
+        lastReport = reportSignature;
+      }
+      const scansSignature = JSON.stringify(data.scans);
+      if (scansSignature !== lastScans) {
+        renderRaw(data.scans);
+        lastScans = scansSignature;
+      }
       if (data.report.status === "running" && !timer) {
-        timer = setTimeout(() => { timer = null; load(); }, 1500);
+        timer = setTimeout(() => { timer = null; load(); }, 2500);
       }
     } catch (error) {
       status.className = "status error";

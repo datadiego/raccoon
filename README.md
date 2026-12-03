@@ -416,9 +416,11 @@ con una miniatura por captura en cuadrícula de dos por fila, la URL de origen c
 debajo de la imagen (y también en el tooltip). Las imágenes se sirven por `/s/:id`, con el nombre
 de archivo codificado en base64url, para que los filtros de publicidad del navegador no bloqueen la
 carga por palabras como `publicidad` o `marketing` presentes en el nombre; `/screenshots/<archivo>`
-sigue disponible y ambas rutas requieren sesión. Las miniaturas tienen un alto fijo de 180 px
-(130 px en móvil) y recortan desde arriba con `object-fit: cover`, para que las capturas muy altas
-no desajusten el resto de la fila.
+sigue disponible y ambas rutas requieren sesión. Las miniaturas se cargan con `loading="lazy"`
+y sus respuestas llevan `ETag`/`Last-Modified` con `Cache-Control: private, no-cache`: el navegador
+reutiliza la captura ya descargada y solo la revalida (304) cuando cambia. Las miniaturas tienen
+un alto fijo de 180 px (130 px en móvil) y recortan desde arriba con `object-fit: cover`, para que
+las capturas muy altas no desajusten el resto de la fila.
 Los hosts que no responden se omiten sin detener el lanzamiento.
 
 El módulo `alterx` toma como semilla los subdominios ya guardados para el objetivo y genera
@@ -480,7 +482,9 @@ eso se muestran agrupados y **Borrar** elimina el informe completo. El panel tie
 **Borrar todos**.
 El escaneo se ejecuta en segundo plano: al lanzarlo se crea su informe en `scan_runs` con estado
 `running`, que aparece sombreado y con la etiqueta **En curso** en `/resultados` (se actualiza
-solo). Al hacer clic en un informe **En curso** se vuelve a `/scan?scan=<groupId>` con la salida
+solo cada 2,5 s mientras haya un lanzamiento en curso). La lista y el detalle conservan los nodos
+ya pintados y solo reconstruyen lo que cambia, para no volver a pedir las capturas en cada
+actualización; las respuestas HTML/JSON se comprimen con gzip. Al hacer clic en un informe **En curso** se vuelve a `/scan?scan=<groupId>` con la salida
 de los módulos ya terminados, los pendientes marcados y los checkboxes de ese lanzamiento
 seleccionados; el módulo que se está ejecutando aparece resaltado. Al terminar, el informe deja
 de estar sombreado, suena `success.mp3` (servido en `/success.mp3`) y, si se lanzó desde `/scan`,

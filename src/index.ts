@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import * as assets from "./controllers/assets";
 import * as auth from "./controllers/auth";
 import * as audio from "./controllers/audio";
@@ -11,6 +12,9 @@ import * as scan from "./controllers/scan";
 import { readSessionToken, sessionUser } from "./models/auth";
 
 const app = new Hono();
+
+// Comprime HTML/JSON (no las capturas) para que la LAN no mueva respuestas grandes en claro.
+app.use(compress());
 
 app.use("*", async (c, next) => {
   const path = c.req.path;
