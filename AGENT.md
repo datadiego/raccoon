@@ -108,8 +108,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   `alterx` → `subdomain`, `crtsh` → `subdomain`,
   `ctfr` → `subdomain`, `analyticsrelationships` → `domain`, `cero` → `domain`,
   `dig` → `domain`, `whois` → `domain` (y además el registro como `whois`), `katana` → `domain`
-  (y además URLs del crawl), `gau` → `url`, `reconftw` → `subdomain` (y además URLs),
-  `nmap` → `nmap`, `burningbase` → `firebase` y `gowitness` → `screenshot` (`saveScan` clasifica
+  (y además URLs del crawl), `gau` → `url`, `reconftw`, `reconftw_passive`, `reconftw_web` y
+  `reconftw_full` → `subdomain` (y además URLs), `nmap` → `nmap`, `burningbase` → `firebase` y
+  `gowitness` → `screenshot` (`saveScan` clasifica
   cada hallazgo salvo los tipos fijos, que incluyen `nmap`, `firebase`, `ip`, `asn`, `iprange` y
   `whois`).
 - Un módulo puede devolver `string[]` o `{ results, extra }` (`ModuleOutput`). `runner.ts` guarda
@@ -131,13 +132,22 @@ Los servidores dns validos deben almacenarse en sqlite.
   conserva solo `http(s)` válidas validadas con `new URL`, deduplica por URL exacta y guarda el
   resultado en `data/gau-output.txt`. Recupera URLs históricas de AlienVault OTX, Wayback
   Machine, Common Crawl y URLScan.
-- `reconftw` ejecuta `./reconftw.sh -d <target> -r` sin shell, con `cwd` en `~/reconftw` (ruta
-  en `reconFtwScriptPath()`). El módulo se considera instalado si existe
-  `~/reconftw/reconftw.sh`, no si hay un binario en el `PATH`. Tras la ejecución lee
-  `~/reconftw/Recon/<target>/subdomains/subdomains.txt`,
-  `webs/webs_all.txt` y `webs/url_extract.txt`: normaliza y deduplica subdominios, valida URLs
+- ReconFTW se divide en cuatro módulos que comparten `runReconFtw(target, mode)` y ejecutan sin
+  shell desde `cwd` en `~/reconftw` (ruta en `reconFtwScriptPath()`): `reconftw` (`-s`,
+  subdominios + web probing, marcado por defecto), `reconftw_passive` (`-p`, OSINT y enumeración
+  pasiva), `reconftw_web` (`-w`, web probing y análisis web) y `reconftw_full` (`-r`, recon
+  completo). Antes solo existía `-r`: hace OSINT, nuclei y fuzzing antes de escribir
+  `subdomains.txt`, tarda horas y al interrumpirse no se guardaba nada. Los modos Pasivo, Web y
+  Completo no vienen marcados por defecto para no repetir trabajo. Los cuatro se consideran
+  instalados si existe `~/reconftw/reconftw.sh`, no si hay un binario en el `PATH`.
+  Tras la ejecución lee `~/reconftw/Recon/<target>/subdomains/subdomains.txt`, los intermedios
+  `.tmp/subdomains_tmp.txt`, `.tmp/passive_subs.txt`, `.tmp/subfinder_psub.txt` y
+  `.tmp/crtsh_subs.txt`, y las líneas de stdout con hosts del objetivo; para URLs usa
+  `webs/webs_all.txt` y `webs/url_extract.txt`. Normaliza y deduplica subdominios, valida URLs
   `http(s)` con `new URL` y las conserva tal cual (query y fragmentos incluidos). Todo se guarda
-  en `data/reconftw-output.txt`. El tooltip y el README incluyen el aviso exacto del modo activo.
+  en `data/reconftw-output.txt`. Si el proceso termina con error pero hay hallazgos, se entregan
+  igual; si no los hay, se lanza el error para que `runner.ts` lo muestre en el informe. El tooltip
+  y el README incluyen el aviso exacto del modo activo.
 - `gowitness` se ejecuta siempre el último (`lastModules` en backend y `executionOrder()` en el
   frontend), en el bloque **Extras → Screenshots**, separado del resto de módulos. `runGowitness(target, groupId)` recibe el `groupId` desde `runner.ts` y construye los
   hosts con `getHostsByGroup()` (tipos `domain` y `subdomain` del lanzamiento) más el objetivo,
@@ -254,7 +264,7 @@ Los servidores dns validos deben almacenarse en sqlite.
   `active`/`done`. En lugar de iniciales, `makeFlowIcon()` crea un SVG de 18 px con
   `createElementNS` a partir de `flowIconShapes`: árbol de nodos para subdominios, globo para
   dominios, araña para crawlers (`katana` y `gau` usan `kind: "crawler"` y el color `--blue`) y
-  escudo para `reconftw` (`kind: "suite"`, amarillo). `executionOrder()` deriva la cola de los
+  escudo para los cuatro módulos `reconftw*` (`kind: "suite"`, amarillo). `executionOrder()` deriva la cola de los
   checkboxes, pone primero los módulos de DNS + IP, mueve `alterx` al final del horizontal y deja
   `gowitness` al final de todo; el envío usa esa misma función para no duplicar la lógica. `renderFlow()` construye los nodos
   y las flechas con `createElement`/`textContent`, numera cada paso y marca el módulo actual con
@@ -362,12 +372,13 @@ Los servidores dns validos deben almacenarse en sqlite.
   vez y cambia su texto/estado con `updateRawToggle()`; `openRawTools` conserva los bloques
   abiertos por `id` cuando la vista se vuelve a renderizar durante el sondeo. El botón **Copiar**
   llama a `preventDefault()` y `stopPropagation()` para no plegar el bloque. Todo se construye
-  con `replaceChildren`/`textContent`, sin inyectar HTML. La vista sigue recargando cada 1,5 s
+  con `replaceChildren`/`textContent`, sin inyectar HTML. La vista sigue recargando cada 2,5 s
   mientras `report.status === "running"`.
 - Los módulos se agrupan en seis secciones en `/scan` (Subdominios, Dominios, DNS + IP con `dig`,
   `whois`, `IP`, `Reverse WHOIS`, `RIPE`, `ASN`, `Rangos RADB` y `Rangos WHOIS`, Crawlers con `katana`
   y `gau`,
-  Integral con `reconftw` y Screenshots con `gowitness`),
+  Integral con `reconftw`, `reconftw_passive`, `reconftw_web` y `reconftw_full`, y Screenshots con
+  `gowitness`),
   cada una con un botón **Seleccionar todos** junto a su título, salvo **Puertos y servicios**, que
   solo contiene Nmap y por eso no lo lleva; el botón global se llama
   **Escaneo completo**. Las secciones se envuelven en tres
@@ -413,8 +424,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   consulta whois por IP y consultas adicionales a RADB y al registro de cada IP), `Sublist3r` lento
   (varios motores con esperas),
   `katana` extremadamente lento (crawling, 12-15 s observados), `gau` varía según cuántas URLs haya
-  en cada proveedor, `reconftw` extremadamente lento (framework completo) y `gowitness`
-  extremadamente lento (capturas full-page de todos los hosts del lanzamiento);
+  en cada proveedor, los cuatro `reconftw*` extremadamente lentos (subdominios, pasivo, web o
+  completo) y `gowitness` extremadamente lento (capturas full-page de todos los hosts del lanzamiento);
   `alterx + dnsx` varía según los subdominios semilla
   (hasta 5 pasadas iterativas con `alterx` y `dnsx`) y `crt.sh + httpx` varía según cuántos
   hosts haya que probar.

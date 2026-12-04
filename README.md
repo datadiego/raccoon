@@ -100,8 +100,8 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `POST /api/scan` con `{ "target": "target.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
   crea el informe y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`,
   `Sublist3r`, `Reverse WHOIS`, `RIPE`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`,
-  `dig`, `whois`, `Rangos RADB`, `Rangos WHOIS`, `katana`, `gau`, `reconftw`, `nmap`, `burningbase` y
-  `gowitness` (siempre el último)); responde
+  `dig`, `whois`, `Rangos RADB`, `Rangos WHOIS`, `katana`, `gau`, `reconftw`, `reconftw_passive`,
+  `reconftw_web`, `reconftw_full`, `nmap`, `burningbase` y `gowitness` (siempre el último)); responde
   enseguida con `{ "groupId", "target", "modules" }`. El objeto `options.nmap` es opcional y se
   valida con la misma allowlist del formulario; las capturas se activan marcando el módulo
   `gowitness`, que ya está en su propia sección **Extras**.
@@ -147,7 +147,7 @@ La clasificación actual es: `cero`, `analyticsrelationships`, `subfinder`, `ass
 a crt.sh y respuesta del servidor WHOIS respectivamente);
 `Sublist3r` lento (consulta a varios motores con esperas); `katana` extremadamente lento (crawling);
 `gau` varía según cuántas URLs históricas haya en cada proveedor;
-`reconftw` extremadamente lento (framework completo); `nmap` varía según el perfil, los puertos
+los cuatro modos de `reconftw` extremadamente lentos (subdominios, pasivo, web o recon completo); `nmap` varía según el perfil, los puertos
 y el tamaño de la red; `gowitness` extremadamente lento (capturas full-page de todos los hosts
 hallados); y
 `alterx + dnsx` y `crt.sh + httpx` varían según los subdominios semilla, las pasadas iterativas
@@ -160,8 +160,8 @@ correspondiente de `/scan`.
 
 Debajo de los módulos hay un esquema de nodos con el estilo de nmap-atlas que se actualiza al
 marcar o desmarcar checkboxes: cada herramienta aparece numerada en el orden real de ejecución
-(subdominios y `whois` en rosa, dominios en verde, `dig` en verde lima, crawlers en azul y
-`reconftw` en amarillo), con un icono SVG según el tipo en
+(subdominios y `whois` en rosa, dominios en verde, `dig` en verde lima, crawlers en azul y los
+cuatro módulos de `reconftw` en amarillo), con un icono SVG según el tipo en
 lugar de iniciales. Los nodos se colocan en rejilla: todas las filas van de
 izquierda a derecha y el salto a la fila siguiente es un único enlace de retorno que baja por la
 derecha, cruza por el hueco entre filas y entra por la izquierda. Así se aprovecha el espacio
@@ -329,14 +329,22 @@ gau --threads 5 target.com --o gauoutput.txt
 
 - [Repositorio](https://github.com/six2dez/reconftw)
 
-```bash
-./reconftw.sh -d target.com -r
-```
+ReconFTW se expone como cuatro módulos independientes, uno por modo:
 
-El módulo ejecuta ese comando desde `~/reconftw` y lee la carpeta que ReconFTW crea en
-`~/reconftw/Recon/<target>`. Importa los subdominios de `subdomains/subdomains.txt` y las URLs de
-`webs/webs_all.txt` y `webs/url_extract.txt`, deduplicadas y conservadas tal cual en el caso de
-las URLs; todo se guarda en `data/reconftw-output.txt`.
+| Módulo | Comando | Qué hace |
+| --- | --- | --- |
+| **ReconFTW · Subdominios** | `./reconftw.sh -d target.com -s` | Subdominios + web probing. Es el recomendado y el único marcado por defecto. |
+| **ReconFTW · Pasivo** | `./reconftw.sh -d target.com -p` | OSINT y enumeración pasiva, sin fuerza bruta ni web probing completo. |
+| **ReconFTW · Web** | `./reconftw.sh -d target.com -w` | Web probing y análisis web (tecnologías, WAF, nuclei, fuzzing). |
+| **ReconFTW · Completo** | `./reconftw.sh -d target.com -r` | Recon completo: OSINT, subdominios, web, nuclei y fuzzing. |
+
+Los cuatro ejecutan el script desde `~/reconftw` y leen la carpeta que ReconFTW crea en
+`~/reconftw/Recon/<target>`. Importan los subdominios de `subdomains/subdomains.txt` y, si el
+proceso se cortó, de los intermedios de `.tmp` y de la propia salida; las URLs salen de
+`webs/webs_all.txt` y `webs/url_extract.txt`, deduplicadas y conservadas tal cual. Todo se guarda
+en `data/reconftw-output.txt`. Si no hay ni un hallazgo antes de la interrupción, el módulo marca
+el error en el informe. Los modos Pasivo, Web y Completo no vienen marcados por defecto porque
+pueden tardar horas o repetir trabajo ya hecho.
 
 ### nmap
 
@@ -465,7 +473,7 @@ target, módulo y fecha. Cada módulo declara qué tipo de resultado produce
 `analyticsrelationships`, `cero`, `dig` y
 `katana` → dominios; `whois` además del registro WHOIS, `katana` también produce URLs del crawl,
 `gau` → URLs,
-`Reverse WHOIS` → `reversewhois`, `RIPE` → `ripe`, `reconftw` → subdominios y URLs y
+`Reverse WHOIS` → `reversewhois`, `RIPE` → `ripe`, los cuatro `reconftw*` → subdominios y URLs y
 `gowitness` → `screenshot`, `nmap` → `nmap`, `burningbase` → `firebase`) y se guarda en
 `scans.module_type`. Los hallazgos se guardan clasificados en `scan_results` como
 `domain`, `subdomain`, `url`, `reversewhois`, `ripe`, `screenshot`, `nmap`, `firebase`, `ip`, `asn`, `iprange` o `whois` (las URLs conservan mayúsculas,

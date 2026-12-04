@@ -879,11 +879,28 @@ export async function runGau(target: string): Promise<string[]> {
   }
 }
 
+export type ReconFtwMode = "subdomains" | "passive" | "web" | "full";
+
+const reconFtwModeArgs: Record<ReconFtwMode, string> = {
+  subdomains: "-s",
+  passive: "-p",
+  web: "-w",
+  full: "-r",
+};
+
 /**
- * Ejecuta el framework completo de ReconFTW y recoge sus subdominios y URLs.
- * Equivale a: cd ~/reconftw && ./reconftw.sh -d target.com -r
+ * Ejecuta un modo de ReconFTW y recoge sus subdominios y URLs.
+ * Equivale a: cd ~/reconftw && ./reconftw.sh -d target.com -<modo>
+ *
+ * El modo completo (`-r`) tarda horas en OSINT/nuclei/fuzzing antes de
+ * escribir `subdomains.txt`, así que desde la app casi siempre se interrumpe
+ * sin resultados. Además se leen los ficheros intermedios y la salida para
+ * conservar los hallazgos aunque el proceso se corte antes de terminar.
  */
-export async function runReconFtw(target: string): Promise<string[]> {
+export async function runReconFtw(
+  target: string,
+  mode: ReconFtwMode = "subdomains"
+): Promise<string[]> {
   const script = reconFtwScriptPath();
   if (!(await Bun.file(script).exists())) {
     throw new Error(
@@ -891,34 +908,65 @@ export async function runReconFtw(target: string): Promise<string[]> {
     );
   }
 
-  await execute(
-    [script, "-d", target, "-r"],
-    "reconftw",
+  const { stdout, stderr, exitCode } = await capture(
+    [script, "-d", target, reconFtwModeArgs[mode]],
+    `reconftw-${mode}`,
     undefined,
     undefined,
     reconFtwDir
   );
 
   const root = `${reconFtwDir}/Recon/${target}`;
-  const subdomains = (await readLines(`${root}/subdomains/subdomains.txt`))
+  const subdomainFiles = [
+    `${root}/subdomains/subdomains.txt`,
+    `${root}/.tmp/subdomains_tmp.txt`,
+    `${root}/.tmp/passive_subs.txt`,
+    `${root}/.tmp/subfinder_psub.txt`,
+    `${root}/.tmp/crtsh_subs.txt`,
+  ];
+  let rawSubdomains: string[] = [];
+  for (const path of subdomainFiles) {
+    rawSubdomains.push(...await readLines(path));
+  }
+
+  const stdoutLines = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  for (const line of stdoutLines) {
+    if (/^https?:\/\//i.test(line)) continue;
+    const candidate = line.toLowerCase().replace(/^\*\./, "");
+    if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(candidate)) continue;
+    if (candidate === target || candidate.endsWith("." + target)) rawSubdomains.push(candidate);
+  }
+
+  const subdomains = [...new Set(rawSubdomains)]
     .map((line) => line.toLowerCase().replace(/^\*\./, ""))
     .filter((line) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(line));
 
-  const urls = [
+  const rawUrls = [
     ...(await readLines(`${root}/webs/webs_all.txt`)),
     ...(await readLines(`${root}/webs/url_extract.txt`)),
-  ].filter((line) => /^https?:\/\//i.test(line))
-    .filter((line) => {
-      try {
-        const url = new URL(line);
-        return url.protocol === "http:" || url.protocol === "https:";
-      } catch {
-        return false;
-      }
-    });
+    ...stdoutLines.filter((line) => /^https?:\/\//i.test(line)),
+  ];
+  const urls = [...new Set(rawUrls)].filter((line) => {
+    try {
+      const url = new URL(line);
+      return url.protocol === "http:" || url.protocol === "https:";
+    } catch {
+      return false;
+    }
+  });
 
   const results = [...new Set([...subdomains, ...urls])];
   await saveOutput("reconftw", results);
+
+  if (exitCode !== 0) {
+    if (results.length === 0) {
+      const detail = [meaningful(stdout), meaningful(stderr)].filter(Boolean).join(" · ") || "sin detalles";
+      throw new Error(`reconftw (${mode}) se interrumpió (código ${exitCode}) sin resultados: ${detail}`);
+    }
+    // Hubo hallazgos antes de la interrupción: se entregan igual y no se pierde el trabajo.
+    return results;
+  }
+
   return results;
 }
 
@@ -1185,7 +1233,11 @@ export const scanModules: Record<string, ScanModule> = {
   katana: { resultType: "domain", run: runKatana },
   gau: { resultType: "url", run: runGau },
   // ReconFTW produce sobre todo subdominios, pero también URLs; saveScan clasifica cada hallazgo.
-  reconftw: { resultType: "subdomain", run: runReconFtw },
+  // Se expone un módulo por modo para poder elegir el coste de cada fase.
+  reconftw: { resultType: "subdomain", run: (target) => runReconFtw(target, "subdomains") },
+  reconftw_passive: { resultType: "subdomain", run: (target) => runReconFtw(target, "passive") },
+  reconftw_web: { resultType: "subdomain", run: (target) => runReconFtw(target, "web") },
+  reconftw_full: { resultType: "subdomain", run: (target) => runReconFtw(target, "full") },
   nmap: { resultType: "nmap", run: runNmap },
   burningbase: { resultType: "firebase", run: runBurningbase },
   gowitness: { resultType: "screenshot", run: runGowitness },
@@ -1249,6 +1301,9 @@ export const moduleBinaries: Record<string, string[]> = {
   katana: ["katana", "unfurl"],
   gau: ["gau"],
   reconftw: ["~/reconftw/reconftw.sh"],
+  reconftw_passive: ["~/reconftw/reconftw.sh"],
+  reconftw_web: ["~/reconftw/reconftw.sh"],
+  reconftw_full: ["~/reconftw/reconftw.sh"],
   nmap: ["nmap"],
   burningbase: ["burningbase"],
   gowitness: ["gowitness"],

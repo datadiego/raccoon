@@ -1301,7 +1301,10 @@ function scanScript(): string {
     cero: { label: "cero", subtitle: "certificados TLS", kind: "domain" },
     katana: { label: "katana", subtitle: "crawl + URLs", kind: "crawler" },
     gau: { label: "gau", subtitle: "URLs históricas", kind: "crawler" },
-    reconftw: { label: "ReconFTW", subtitle: "framework completo", kind: "suite" },
+    reconftw: { label: "ReconFTW · Subdominios", subtitle: "-s subdominios + web", kind: "suite" },
+    reconftw_passive: { label: "ReconFTW · Pasivo", subtitle: "-p solo fuentes pasivas", kind: "suite" },
+    reconftw_web: { label: "ReconFTW · Web", subtitle: "-w análisis web", kind: "suite" },
+    reconftw_full: { label: "ReconFTW · Completo", subtitle: "-r OSINT + vulns", kind: "suite" },
     nmap: { label: "nmap", subtitle: "puertos, servicios y SO", kind: "nmap" },
     burningbase: { label: "burningbase", subtitle: "configuración Firebase", kind: "firebase" },
     gowitness: { label: "gowitness", subtitle: "capturas full-page", kind: "crawler" },
@@ -1928,11 +1931,13 @@ export async function scanPage(): Promise<string> {
     module: string,
     title: string,
     doc: string,
-    speed: string
+    speed: string,
+    checked = true
   ): Promise<string> => {
     const missing = await missingBinaries(module);
     const note = missing.length ? " No está instalado; falta " + missing.join(", ") + "." : "";
-    return `<label class="check${missing.length ? " unavailable" : ""}" data-doc="${doc}${note}" data-speed="${speed}"><input type="checkbox"${missing.length ? " disabled" : " checked"} name="module" value="${module}"> ${title}</label>`;
+    const state = missing.length ? " disabled" : checked ? " checked" : "";
+    return `<label class="check${missing.length ? " unavailable" : ""}" data-doc="${doc}${note}" data-speed="${speed}"><input type="checkbox"${state} name="module" value="${module}"> ${title}</label>`;
   };
 
   const nmapOption = (flag: string, label: string) =>
@@ -2005,7 +2010,10 @@ ${resolverWarning(stats, true)}
           <h3>Integral</h3>
           <button class="btn btn-sm btn-ghost" data-select-section type="button">Seleccionar todos</button>
         </div>
-        ${await moduleCheckbox("reconftw", "ReconFTW", "Ejecuta el framework completo de ReconFTW con ./reconftw.sh -d target.com -r y recoge sus subdominios y URLs. *CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de denegación de servicio. Repositorio: https://github.com/six2dez/reconftw", "extremadamente lento")}
+        ${await moduleCheckbox("reconftw", "ReconFTW · Subdominios", "Ejecuta la fase de subdominios de ReconFTW con ./reconftw.sh -d target.com -s: enumeración de subdominios y web probing. Es el modo recomendado para el informe y conserva los hallazgos parciales si se interrumpe. *CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de denegación de servicio. Repositorio: https://github.com/six2dez/reconftw", "extremadamente lento")}
+        ${await moduleCheckbox("reconftw_passive", "ReconFTW · Pasivo", "Ejecuta el modo pasivo de ReconFTW con ./reconftw.sh -d target.com -p: OSINT y enumeración pasiva de subdominios sin fuerza bruta ni escaneo web completo. Las fuentes OSINT pueden tardar mucho. *CUIDADO* con el tráfico que genera ReconFTW. Repositorio: https://github.com/six2dez/reconftw", "extremadamente lento", false)}
+        ${await moduleCheckbox("reconftw_web", "ReconFTW · Web", "Ejecuta el modo web de ReconFTW con ./reconftw.sh -d target.com -w: web probing y análisis web (tecnologías, WAF, nuclei, fuzzing) sobre el objetivo o los subdominios que ya tenga en su carpeta Recon. Es muy lento y activo. Repositorio: https://github.com/six2dez/reconftw", "extremadamente lento", false)}
+        ${await moduleCheckbox("reconftw_full", "ReconFTW · Completo", "Ejecuta el recon completo de ReconFTW con ./reconftw.sh -d target.com -r: OSINT, subdominios, web probing, nuclei y fuzzing. Puede tardar horas; se conservan los hallazgos parciales si se interrumpe. *CUIDADO* con el modo activo de ReconFTW, puede ser detectado como un ataque de denegación de servicio. Repositorio: https://github.com/six2dez/reconftw", "extremadamente lento", false)}
       </div>
     </div>
   </details>
