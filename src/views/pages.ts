@@ -60,7 +60,7 @@ const styles = `
       radial-gradient(circle at 90% 0%, rgba(211, 134, 155, .07), transparent 38%),
       var(--bg);
   }
-  button, input { font: inherit; }
+  button, input, textarea { font: inherit; }
   button { cursor: pointer; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   code, pre {
@@ -108,6 +108,13 @@ const styles = `
     border: 1px solid var(--border); border-radius: 9px; font-size: 13px;
   }
   .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .14); }
+  .scan-form { align-items: flex-start; }
+  .scan-form .btn { height: 38px; flex: 0 0 auto; }
+  .target-input {
+    height: 38px; min-height: 38px; max-height: 74px;
+    padding: 9px 12px; line-height: 18px;
+    resize: none; overflow-y: hidden;
+  }
   .btn {
     display: inline-flex; align-items: center; justify-content: center;
     padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
@@ -1273,6 +1280,20 @@ function scanScript(): string {
   const form = document.getElementById("scan-form");
   const targetInput = document.getElementById("target");
   const output = document.getElementById("scan-output");
+  const TARGET_MAX_HEIGHT = 74;
+
+  function targetLines() {
+    return targetInput.value.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+  }
+
+  // Una línea mantiene el alto original; con varias crece hasta tres líneas y el resto hace scroll.
+  function resizeTargetInput() {
+    targetInput.style.height = "38px";
+    // scrollHeight no incluye el borde de 1 px de cada lado.
+    const needed = targetInput.scrollHeight + 2;
+    targetInput.style.height = Math.min(Math.max(needed, 38), TARGET_MAX_HEIGHT) + "px";
+    targetInput.style.overflowY = needed > TARGET_MAX_HEIGHT ? "auto" : "hidden";
+  }
 
   function modulesIn(root) {
     return Array.from(root.querySelectorAll('input[name="module"]'));
@@ -1717,7 +1738,7 @@ function scanScript(): string {
     if (opts.ports) args.push("-p", opts.ports);
     // Con varios objetivos cada uno se lanza en su propio informe; el comando
     // mostrado usa el primero para no sugerir una lista pasada a nmap.
-    args.push("-oX", "-", targetInput.value.split(",")[0]?.trim() || "<target>");
+    args.push("-oX", "-", targetLines()[0] || "<target>");
     nmapCommand.value = "nmap " + args.join(" ");
   }
 
@@ -1750,11 +1771,16 @@ function scanScript(): string {
   for (const field of [nmapTiming, nmapTimeout, nmapHostTimeout]) {
     field.addEventListener("change", updateNmapCommand);
   }
-  targetInput.addEventListener("input", updateNmapCommand);
+  targetInput.addEventListener("input", () => {
+    resizeTargetInput();
+    updateNmapCommand();
+  });
   applyNmapProfile();
+  resizeTargetInput();
 
   let flowResizeTimer = null;
   window.addEventListener("resize", () => {
+    resizeTargetInput();
     if (flowResizeTimer) clearTimeout(flowResizeTimer);
     flowResizeTimer = setTimeout(() => renderFlow(), 120);
   });
@@ -1882,6 +1908,7 @@ function scanScript(): string {
       return;
     }
     targetInput.value = data.run.target;
+    resizeTargetInput();
     setModules(data.run.modules, data.run.current_module, data.scans);
     renderRun(data.run, data.scans);
 
@@ -1982,11 +2009,11 @@ export async function scanPage(): Promise<string> {
 ${resolverWarning(stats, true)}
 <section class="panel">
   <h2 class="panel-title">Objetivo</h2>
-  <form id="scan-form" class="form-row">
-    <input id="target" class="input" type="text" value="target.com" placeholder="target.com, otro.com" required>
+  <form id="scan-form" class="form-row scan-form">
+    <textarea id="target" class="input target-input" rows="1" placeholder="target.com&#10;https://app.example.com/login" required>target.com</textarea>
     <button class="btn btn-primary" type="submit">Scan</button>
   </form>
-  <p class="form-hint">Separa varios dominios con comas: cada uno se lanza como un informe independiente con los módulos marcados.</p>
+  <p class="form-hint">Escribe un objetivo por línea: cada uno se lanza como un informe independiente con los módulos marcados. Puedes mezclar dominios, IP, CIDR y URLs.</p>
   <p id="scan-status" class="status"></p>
 </section>
 <section class="panel">
@@ -2058,7 +2085,7 @@ ${resolverWarning(stats, true)}
         <div class="module-group-head">
           <h3>Puertos y servicios</h3>
         </div>
-        ${await moduleCheckbox("nmap", "nmap", "Escanea hosts y puertos con Nmap y muestra un informe escrito con servicios, versiones, scripts NSE, sistema operativo y traceroute. Admite nombres, IP, CIDR, rangos y listas de objetivos separadas por comas.", "varía dependiendo del sitio")}
+        ${await moduleCheckbox("nmap", "nmap", "Escanea hosts y puertos con Nmap y muestra un informe escrito con servicios, versiones, scripts NSE, sistema operativo y traceroute. Admite nombres, IP, CIDR y rangos; con varios objetivos, escribe uno por línea.", "varía dependiendo del sitio")}
         <div class="nmap-options">
           <div class="nmap-options-grid">
             <div class="nmap-field">

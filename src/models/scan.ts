@@ -71,7 +71,7 @@ export function parseTarget(input: unknown): string {
   // Igual que nmap-atlas: admite hosts, IP, CIDR y rangos.
   if (
     normalized.length > 500 ||
-    !/^[a-z0-9._:/,\[\]\-\s]+$/.test(normalized) ||
+    !/^[a-z0-9._:/\[\]\-\s]+$/.test(normalized) ||
     /[;|&$`><(){}!]/.test(normalized)
   ) {
     throw new ScanError("El objetivo no es válido.");
@@ -81,8 +81,8 @@ export function parseTarget(input: unknown): string {
 }
 
 /**
- * Admite varios objetivos separados por comas. Cada uno se valida como un
- * objetivo individual y se devuelve sin repetir, conservando el orden.
+ * Admite varios objetivos, uno por línea. Cada uno se valida como un objetivo
+ * individual y se devuelve sin repetir, conservando el orden.
  */
 export function parseTargets(input: unknown): string[] {
   if (typeof input !== "string" || input.trim() === "") {
@@ -90,7 +90,7 @@ export function parseTargets(input: unknown): string[] {
   }
 
   const targets = input
-    .split(",")
+    .split(/\r?\n/)
     .map((target) => target.trim())
     .filter(Boolean)
     .map(parseTarget);
@@ -1218,23 +1218,18 @@ export async function runCtfr(target: string): Promise<string[]> {
   return unique;
 }
 
-/** Convierte el objetivo en la lista de URLs que acepta burningbase (-U). */
+/** Convierte el objetivo en la URL que acepta burningbase (-U). */
 function firebaseUrls(target: string): string[] {
-  const urls: string[] = [];
-  for (const value of target.split(",")) {
-    const candidate = value.trim();
-    if (!candidate) continue;
-    try {
-      const url = new URL(/^https?:\/\//i.test(candidate) ? candidate : "https://" + candidate);
-      if (url.protocol !== "http:" && url.protocol !== "https:") continue;
-      if (!/^[A-Za-z0-9._-]+$/.test(url.hostname)) continue;
-      urls.push(url.toString());
-      if (urls.length >= 20) break;
-    } catch {
-      // Un objetivo inválido se descarta; el módulo avisará si no queda ninguno.
-    }
+  const candidate = target.trim();
+  if (!candidate) return [];
+  try {
+    const url = new URL(/^https?:\/\//i.test(candidate) ? candidate : "https://" + candidate);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return [];
+    if (!/^[A-Za-z0-9._-]+$/.test(url.hostname)) return [];
+    return [url.toString()];
+  } catch {
+    return [];
   }
-  return urls;
 }
 
 /** Extrae los hallazgos legibles de la salida de `burningbase -m full-scan`. */

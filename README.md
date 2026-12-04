@@ -97,8 +97,8 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `GET /api/resolvers`: devuelve los resolvers guardados y `stats` con `valid`, `total`,
   `lastValidated` (ISO UTC) y `stale`.
 - `DELETE /api/resolvers`: vacía la lista.
-- `POST /api/scan` con `{ "target": "target.com, otro.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
-  crea un informe por cada objetivo separado por comas y lanza los módulos en segundo plano
+- `POST /api/scan` con `{ "target": "target.com\notro.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
+  crea un informe por cada objetivo separado por líneas y lanza los módulos en segundo plano
   (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`, `Reverse WHOIS`, `RIPE`, `alterx`,
   `crtsh`, `ctfr`, `analyticsrelationships`, `cero`, `dig`, `whois`, `Rangos RADB`, `Rangos WHOIS`,
   `katana`, `gau`, `reconftw`, `reconftw_passive`, `reconftw_web`, `reconftw_full`, `nmap`,
@@ -354,7 +354,7 @@ pueden tardar horas o repetir trabajo ya hecho.
 - [Repositorio de referencia de las opciones](https://github.com/nmap-atlas/nmap-atlas)
 
 Acepta como objetivo nombres de host, IP, CIDR, rangos y URLs completas (`https://...`), útiles
-para módulos como burningbase. Los objetivos separados por comas se lanzan como informes
+para módulos como burningbase. Los objetivos escritos en líneas distintas se lanzan como informes
 independientes, también cuando nmap está marcado. Los perfiles son los mismos de nmap-atlas:
 
 | Perfil | Banderas |
@@ -500,11 +500,15 @@ lanzamiento sigue activo, y un aviso de error o de módulos sin resultados. Esto
 de `module_summary`, que `getScanGroups()` calcula por fila de `scans` sin leer los valores
 completos.
 
-En el campo **Objetivo** se pueden separar varios dominios con comas. Cada uno se valida y se
-lanza como un lanzamiento independiente con los mismos módulos marcados, exactamente igual que si
-se enviaran uno a uno: tienen su propio `groupId`, su propia entrada en `/resultados` y se pueden
-borrar por separado. Los objetivos repetidos se ignoran. Al enviar varios, la app abre
+En el campo **Objetivo** se escribe un objetivo por línea. Cada uno se valida y se lanza como un
+lanzamiento independiente con los mismos módulos marcados, exactamente igual que si se enviaran
+uno a uno: tienen su propio `groupId`, su propia entrada en `/resultados` y se pueden borrar por
+separado. Los objetivos repetidos se ignoran. Al enviar varios, la app abre
 `/resultados?scan=<primer grupo>` para seguir el estado de todos desde la lista.
+
+El campo tiene el mismo alto que antes con una sola línea, crece hasta tres líneas cuando hay
+varios objetivos y el resto se consulta con scroll. Se aceptan dominios, IP, CIDR, rangos y URLs
+completas, mezclados en la misma lista.
 
 El informe conserva el objetivo tal como se escribió, pero cada módulo recibe el formato que
 entiende su herramienta: DNS, WHOIS, `dig`, `nmap`, `gau`, ReconFTW y el resto de enumeradores

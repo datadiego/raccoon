@@ -87,9 +87,11 @@ Los servidores dns validos deben almacenarse en sqlite.
   `/resolvers`, el script oculta el aviso al revalidar la lista.
 
 ### Scan
-- Los módulos se activan con checkbox; el input del target y el botón de Scan van arriba. El input
-  admite varios dominios separados por comas y el front avisa de que cada uno se lanza como un
-  informe independiente; al enviar varios va directo a `/resultados` para verlos todos.
+- Los módulos se activan con checkbox; el textarea del target y el botón de Scan van arriba. El
+  campo admite un objetivo por línea y el front avisa de que cada uno se lanza como un informe
+  independiente; al enviar varios va directo a `/resultados` para verlos todos. El textarea
+  mantiene 38 px con una línea, crece hasta 74 px (tres líneas) y a partir de ahí muestra scroll;
+  el alto se recalcula al escribir, al cargar un lanzamiento y al cambiar el ancho de la ventana.
 - `src/models/scan.ts` prepara los resolvers desde SQLite, ejecuta `shuffledns` con
   `Bun.spawn` (sin shell) y guarda la salida en `data/scan-output.txt`.
 - `execute()` incluye stdout y stderr en los errores (unidos con ` · ` y limpiando ANSI) y acepta
@@ -182,8 +184,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   cortan en lugar de estirar su tarjeta y desajustar la fila. El `src` ya no lleva `?v=<Date.now()>`:
   las imágenes son `loading="lazy"` y se revalidan con `ETag`/`Last-Modified` (304 si no cambiaron).
 - `burningbase` es un módulo de **Extras** con `ResultType` propio (`firebase`). Ejecuta
-  `burningbase -m full-scan -U https://<target>` con `Bun.spawn` array, sin shell; el objetivo
-  acepta dominios o URLs separadas por comas y se les antepone `https://` si falta. Es activo:
+  `burningbase -m full-scan -U https://<target>` con `Bun.spawn` array, sin shell; cada línea del
+  campo **Objetivo** llega como un único dominio o URL y se le antepone `https://` si falta. Es activo:
   prueba autenticación anónima y por email y consulta Realtime Database y Firestore; el tooltip
   avisa con `*CUIDADO*`. `parseBurningbaseOutput()` limpia ANSI y extrae las líneas `[OK]`, el
   resumen y las claves de configuración visibles; guarda `data/burningbase-output.txt`. La
@@ -204,8 +206,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   (`service`, `-T4`, sin puertos), allowlist de banderas, `parseNmapOptions()`,
   `buildNmapArgs()`, `nmapCommandLine()` y un parser propio de XML sin dependencias nuevas.
   `parseTarget()` acepta hosts, IP, CIDR, rangos y URLs `http(s)` completas (path/query/fragment,
-  normalizadas con `new URL()`); `parseTargets()` separa por comas y valida cada objetivo antes de
-  lanzar los informes.
+  normalizadas con `new URL()`); `parseTargets()` separa por saltos de línea y valida cada objetivo
+  antes de lanzar los informes.
   `runNmap()` construye
   `nmap <flags> -oX - -oN <tmp>/nmap.nmap <target>`, usa `Bun.spawn` con array y `PATH` ampliado,
   aplica el timeout general matando el proceso y el de host como `--host-timeout`, y devuelve JSONL
@@ -311,8 +313,8 @@ Los servidores dns validos deben almacenarse en sqlite.
   suma los `duration_ms` del grupo. La columna se añade con migración y los informes antiguos
   quedan a 0; el front (`formatDuration`) muestra `desconocido` en ese caso, ms/s o min/s
   según el valor.
-- `controllers/scan.ts` usa `parseTargets()`: el campo **Objetivo** admite varios dominios
-  separados por comas y cada uno se lanza con `startScan()` como un `groupId` independiente, los
+- `controllers/scan.ts` usa `parseTargets()`: el campo **Objetivo** admite varios objetivos
+  separados por líneas y cada uno se lanza con `startScan()` como un `groupId` independiente, los
   mismos módulos y sus propias opciones (nmap se valida para cada target). La respuesta incluye
   `groups` con todos los lanzamientos y conserva `groupId`/`target` del primero por
   compatibilidad. En el front, un envío con varios objetivos muestra cuántos se han iniciado y
