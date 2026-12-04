@@ -366,11 +366,8 @@ export async function installModule(module: string): Promise<string> {
   return lines.join("\n");
 }
 
-/** Binarios que faltan para una herramienta, incluida la validación de resolvers. */
+/** Binarios que faltan para una herramienta, con las mismas rutas que usa /scan. */
 export async function missingFor(module: string): Promise<string[]> {
-  if (module === "resolvalid") {
-    return Bun.which("resolvalid") ? [] : ["resolvalid"];
-  }
   return missingBinaries(module);
 }
 

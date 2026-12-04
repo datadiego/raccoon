@@ -1395,6 +1395,7 @@ export function orderModules(modules: string[]): string[] {
 
 /** Binarios que necesita cada módulo; se usa para deshabilitar los no instalados en /scan. */
 export const moduleBinaries: Record<string, string[]> = {
+  resolvalid: ["resolvalid"],
   shuffledns: ["shuffledns", "massdns"],
   subfinder: ["subfinder"],
   assetfinder: ["assetfinder"],
