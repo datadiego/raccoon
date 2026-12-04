@@ -101,6 +101,7 @@ const styles = `
     border-bottom: 1px solid var(--border-soft); font-size: 14px; color: var(--text-strong);
   }
   .form-row { display: flex; gap: 8px; }
+  .form-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
   .input {
     flex: 1; min-width: 0; height: 38px; padding: 0 12px; outline: none;
     color: var(--text); background: var(--bg);
@@ -1700,7 +1701,9 @@ function scanScript(): string {
     if (opts.scripts) args.push("--script=" + opts.scripts);
     args.push(opts.timing);
     if (opts.ports) args.push("-p", opts.ports);
-    args.push("-oX", "-", targetInput.value.trim() || "<target>");
+    // Con varios objetivos cada uno se lanza en su propio informe; el comando
+    // mostrado usa el primero para no sugerir una lista pasada a nmap.
+    args.push("-oX", "-", targetInput.value.split(",")[0]?.trim() || "<target>");
     nmapCommand.value = "nmap " + args.join(" ");
   }
 
@@ -1910,9 +1913,23 @@ function scanScript(): string {
           ...(modules.includes("nmap") ? { options: { nmap: nmapOptions() } } : {}),
         })
       });
+      const groups = data.groups?.length
+        ? data.groups
+        : [{ groupId: data.groupId, target: data.target }];
+      if (groups.length > 1) {
+        // Varios objetivos: cada uno tiene su propio informe. /resultados ya
+        // muestra y actualiza todos los lanzamientos en curso.
+        output.className = "output running";
+        output.textContent = "Iniciados " + groups.length + " escaneos independientes:\\n"
+          + groups.map((group) => "· " + group.target).join("\\n");
+        setTimeout(() => {
+          location.href = "/resultados?scan=" + encodeURIComponent(groups[0].groupId);
+        }, 900);
+        return;
+      }
       // El id queda en la URL para poder reanudar la vista si se recarga la página.
-      history.replaceState(null, "", "/scan?scan=" + encodeURIComponent(data.groupId));
-      loadRun(data.groupId, true);
+      history.replaceState(null, "", "/scan?scan=" + encodeURIComponent(groups[0].groupId));
+      loadRun(groups[0].groupId, true);
     } catch (error) {
       output.className = "output error";
       output.textContent = error.message;
@@ -1952,9 +1969,10 @@ ${resolverWarning(stats, true)}
 <section class="panel">
   <h2 class="panel-title">Objetivo</h2>
   <form id="scan-form" class="form-row">
-    <input id="target" class="input" type="text" value="target.com" placeholder="target.com" required>
+    <input id="target" class="input" type="text" value="target.com" placeholder="target.com, otro.com" required>
     <button class="btn btn-primary" type="submit">Scan</button>
   </form>
+  <p class="form-hint">Separa varios dominios con comas: cada uno se lanza como un informe independiente con los módulos marcados.</p>
   <p id="scan-status" class="status"></p>
 </section>
 <section class="panel">

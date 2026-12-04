@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { buildNmapArgs, parseNmapOptions, type NmapOptions } from "../models/nmap";
 import { startScan } from "../models/runner";
-import { orderModules, parseTarget, scanModules, ScanError } from "../models/scan";
+import { orderModules, parseTargets, scanModules, ScanError } from "../models/scan";
 
 export async function scan(c: Context) {
   let body: { target?: unknown; modules?: unknown; groupId?: unknown; options?: unknown };
@@ -39,25 +39,46 @@ export async function scan(c: Context) {
   }
 
   try {
-    const target = parseTarget(body.target);
+    const targets = parseTargets(body.target);
     if (nmapOptions) {
-      // Valida también el comando personalizado antes de lanzar el informe.
-      try {
-        buildNmapArgs(nmapOptions, target);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return c.json({ error: message }, 400);
+      // Valida también el comando personalizado antes de lanzar los informes.
+      for (const target of targets) {
+        try {
+          buildNmapArgs(nmapOptions, target);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return c.json({ error: message }, 400);
+        }
       }
     }
-    const groupId =
-      typeof body.groupId === "string" && body.groupId.trim()
+    const requestedGroupId =
+      targets.length === 1 && typeof body.groupId === "string" && body.groupId.trim()
         ? body.groupId.trim()
-        : `scan-${crypto.randomUUID()}`;
+        : "";
 
     const ordered = orderModules(selected);
-    startScan(groupId, target, ordered, options);
+    const groups = targets.map((target, index) => ({
+      groupId: index === 0 && requestedGroupId
+        ? requestedGroupId
+        : `scan-${crypto.randomUUID()}`,
+      target,
+      modules: ordered,
+    }));
 
-    return c.json({ ok: true, groupId, target, modules: ordered });
+    // Cada objetivo se lanza como un informe independiente, igual que si se
+    // enviara una petición por separado.
+    for (const group of groups) {
+      startScan(group.groupId, group.target, group.modules, options);
+    }
+
+    const [first] = groups;
+    return c.json({
+      ok: true,
+      groups,
+      groupId: first.groupId,
+      target: first.target,
+      modules: ordered,
+    });
   } catch (error) {
     if (error instanceof ScanError) {
       return c.json({ error: error.message }, 400);

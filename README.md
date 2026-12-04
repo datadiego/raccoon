@@ -97,14 +97,16 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
 - `GET /api/resolvers`: devuelve los resolvers guardados y `stats` con `valid`, `total`,
   `lastValidated` (ISO UTC) y `stale`.
 - `DELETE /api/resolvers`: vacía la lista.
-- `POST /api/scan` con `{ "target": "target.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
-  crea el informe y lanza los módulos en segundo plano (`shuffledns`, `subfinder`, `assetfinder`,
-  `Sublist3r`, `Reverse WHOIS`, `RIPE`, `alterx`, `crtsh`, `ctfr`, `analyticsrelationships`, `cero`,
-  `dig`, `whois`, `Rangos RADB`, `Rangos WHOIS`, `katana`, `gau`, `reconftw`, `reconftw_passive`,
-  `reconftw_web`, `reconftw_full`, `nmap`, `burningbase` y `gowitness` (siempre el último)); responde
-  enseguida con `{ "groupId", "target", "modules" }`. El objeto `options.nmap` es opcional y se
-  valida con la misma allowlist del formulario; las capturas se activan marcando el módulo
-  `gowitness`, que ya está en su propia sección **Extras**.
+- `POST /api/scan` con `{ "target": "target.com, otro.com", "modules": ["nmap"], "options": { "nmap": { ... } } }`:
+  crea un informe por cada objetivo separado por comas y lanza los módulos en segundo plano
+  (`shuffledns`, `subfinder`, `assetfinder`, `Sublist3r`, `Reverse WHOIS`, `RIPE`, `alterx`,
+  `crtsh`, `ctfr`, `analyticsrelationships`, `cero`, `dig`, `whois`, `Rangos RADB`, `Rangos WHOIS`,
+  `katana`, `gau`, `reconftw`, `reconftw_passive`, `reconftw_web`, `reconftw_full`, `nmap`,
+  `burningbase` y `gowitness` (siempre el último)); responde enseguida con
+  `{ "groups": [{ "groupId", "target", "modules" }], "groupId", "target", "modules" }`, donde
+  `groupId`/`target` son los del primer objetivo por compatibilidad. El objeto `options.nmap` es
+  opcional y se valida con la misma allowlist del formulario para cada objetivo; las capturas se
+  activan marcando el módulo `gowitness`, que ya está en su propia sección **Extras**.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
   resultados parciales.
 - `GET /api/scans`: devuelve los informes guardados, con su estado, resultados y el mapa
@@ -350,8 +352,9 @@ pueden tardar horas o repetir trabajo ya hecho.
 
 - [Repositorio de referencia de las opciones](https://github.com/nmap-atlas/nmap-atlas)
 
-Acepta como objetivo nombres de host, IP, CIDR, rangos y listas separadas por comas. Los perfiles
-son los mismos de nmap-atlas:
+Acepta como objetivo nombres de host, IP, CIDR y rangos. Los objetivos separados por comas se
+lanzan como informes independientes, también cuando nmap está marcado. Los perfiles son los mismos
+de nmap-atlas:
 
 | Perfil | Banderas |
 | --- | --- |
@@ -488,6 +491,13 @@ anteriores a esta medición muestran el tiempo como `desconocido`. Los módulos 
 lanzamiento comparten `groupId`, por
 eso se muestran agrupados y **Borrar** elimina el informe completo. El panel tiene además
 **Borrar todos**.
+
+En el campo **Objetivo** se pueden separar varios dominios con comas. Cada uno se valida y se
+lanza como un lanzamiento independiente con los mismos módulos marcados, exactamente igual que si
+se enviaran uno a uno: tienen su propio `groupId`, su propia entrada en `/resultados` y se pueden
+borrar por separado. Los objetivos repetidos se ignoran. Al enviar varios, la app abre
+`/resultados?scan=<primer grupo>` para seguir el estado de todos desde la lista.
+
 El escaneo se ejecuta en segundo plano: al lanzarlo se crea su informe en `scan_runs` con estado
 `running`, que aparece sombreado y con la etiqueta **En curso** en `/resultados` (se actualiza
 solo cada 2,5 s mientras haya un lanzamiento en curso). La lista y el detalle conservan los nodos

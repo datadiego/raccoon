@@ -87,7 +87,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   `/resolvers`, el script oculta el aviso al revalidar la lista.
 
 ### Scan
-- Los módulos se activan con checkbox; el input del target y el botón de Scan van arriba.
+- Los módulos se activan con checkbox; el input del target y el botón de Scan van arriba. El input
+  admite varios dominios separados por comas y el front avisa de que cada uno se lanza como un
+  informe independiente; al enviar varios va directo a `/resultados` para verlos todos.
 - `src/models/scan.ts` prepara los resolvers desde SQLite, ejecuta `shuffledns` con
   `Bun.spawn` (sin shell) y guarda la salida en `data/scan-output.txt`.
 - `execute()` incluye stdout y stderr en los errores (unidos con ` · ` y limpiando ANSI) y acepta
@@ -192,8 +194,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   `service` = `-sV -sC --open`, `full` = `-sV -sC -O -p-`, `custom` = []), defaults
   (`service`, `-T4`, sin puertos), allowlist de banderas, `parseNmapOptions()`,
   `buildNmapArgs()`, `nmapCommandLine()` y un parser propio de XML sin dependencias nuevas.
-  `parseTarget()` acepta hosts, IP, CIDR, rangos y listas por comas (hasta 500 caracteres, sin
-  caracteres de shell). `runNmap()` construye
+  `parseTarget()` acepta hosts, IP, CIDR y rangos (hasta 500 caracteres, sin caracteres de
+  shell); `parseTargets()` separa por comas y valida cada objetivo antes de lanzar los informes.
+  `runNmap()` construye
   `nmap <flags> -oX - -oN <tmp>/nmap.nmap <target>`, usa `Bun.spawn` con array y `PATH` ampliado,
   aplica el timeout general matando el proceso y el de host como `--host-timeout`, y devuelve JSONL
   (`summary`, `host`, `raw`) que también guarda en `data/nmap-output.txt`. Si el XML está cortado,
@@ -296,8 +299,14 @@ Los servidores dns validos deben almacenarse en sqlite.
   suma los `duration_ms` del grupo. La columna se añade con migración y los informes antiguos
   quedan a 0; el front (`formatDuration`) muestra `desconocido` en ese caso, ms/s o min/s
   según el valor.
-- El front genera un `groupId` por envío y lo pasa en la única petición a `/api/scan`;
-  `saveScan` lo guarda en `scans.scan_group_id` y `getScanGroups()` agrupa las filas por
+- `controllers/scan.ts` usa `parseTargets()`: el campo **Objetivo** admite varios dominios
+  separados por comas y cada uno se lanza con `startScan()` como un `groupId` independiente, los
+  mismos módulos y sus propias opciones (nmap se valida para cada target). La respuesta incluye
+  `groups` con todos los lanzamientos y conserva `groupId`/`target` del primero por
+  compatibilidad. En el front, un envío con varios objetivos muestra cuántos se han iniciado y
+  navega a `/resultados?scan=<primer grupo>`; la lista ya refresca el estado de todos. Los
+  objetivos repetidos se deduplican conservando el orden.
+- `saveScan` guarda el `groupId` en `scans.scan_group_id` y `getScanGroups()` agrupa las filas por
   ese id. Los escaneos anteriores a la columna reciben `legacy-<id>` y siguen siendo
   informes independientes.
 - La ejecución pasa a `src/models/runner.ts`: `startScan` crea la fila en `scan_runs` (estado

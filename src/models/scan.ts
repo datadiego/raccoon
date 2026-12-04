@@ -47,7 +47,7 @@ export function parseTarget(input: unknown): string {
   }
 
   const target = input.trim().toLowerCase();
-  // Igual que nmap-atlas: admite hosts, IP, CIDR, rangos y listas separadas por comas.
+  // Igual que nmap-atlas: admite hosts, IP, CIDR y rangos.
   if (
     target.length > 500 ||
     target.startsWith("-") ||
@@ -58,6 +58,28 @@ export function parseTarget(input: unknown): string {
   }
 
   return target;
+}
+
+/**
+ * Admite varios objetivos separados por comas. Cada uno se valida como un
+ * objetivo individual y se devuelve sin repetir, conservando el orden.
+ */
+export function parseTargets(input: unknown): string[] {
+  if (typeof input !== "string" || input.trim() === "") {
+    throw new ScanError("Introduce al menos un dominio objetivo.");
+  }
+
+  const targets = input
+    .split(",")
+    .map((target) => target.trim())
+    .filter(Boolean)
+    .map(parseTarget);
+
+  if (targets.length === 0) {
+    throw new ScanError("Introduce al menos un dominio objetivo.");
+  }
+
+  return [...new Set(targets)];
 }
 
 function delay(ms: number): Promise<void> {
