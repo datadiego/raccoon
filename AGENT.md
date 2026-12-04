@@ -90,7 +90,7 @@ Los servidores dns validos deben almacenarse en sqlite.
 - Los módulos se activan con checkbox; el textarea del target y el botón de Scan van arriba. El
   campo admite un objetivo por línea y el front avisa de que cada uno se lanza como un informe
   independiente; al enviar varios va directo a `/resultados` para verlos todos. El textarea
-  mantiene 38 px con una línea, crece hasta 74 px (tres líneas) y a partir de ahí muestra scroll;
+  mantiene 38 px con una línea, crece hasta 110 px (cinco líneas) y a partir de ahí muestra scroll;
   el alto se recalcula al escribir, al cargar un lanzamiento y al cambiar el ancho de la ventana.
 - `src/models/scan.ts` prepara los resolvers desde SQLite, ejecuta `shuffledns` con
   `Bun.spawn` (sin shell) y guarda la salida en `data/scan-output.txt`.

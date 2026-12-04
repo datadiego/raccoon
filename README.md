@@ -506,7 +506,7 @@ uno a uno: tienen su propio `groupId`, su propia entrada en `/resultados` y se p
 separado. Los objetivos repetidos se ignoran. Al enviar varios, la app abre
 `/resultados?scan=<primer grupo>` para seguir el estado de todos desde la lista.
 
-El campo tiene el mismo alto que antes con una sola línea, crece hasta tres líneas cuando hay
+El campo tiene el mismo alto que antes con una sola línea, crece hasta cinco líneas cuando hay
 varios objetivos y el resto se consulta con scroll. Se aceptan dominios, IP, CIDR, rangos y URLs
 completas, mezclados en la misma lista.
 

@@ -111,7 +111,7 @@ const styles = `
   .scan-form { align-items: flex-start; }
   .scan-form .btn { height: 38px; flex: 0 0 auto; }
   .target-input {
-    height: 38px; min-height: 38px; max-height: 74px;
+    height: 38px; min-height: 38px; max-height: 110px;
     padding: 9px 12px; line-height: 18px;
     resize: none; overflow-y: hidden;
   }
@@ -1280,13 +1280,13 @@ function scanScript(): string {
   const form = document.getElementById("scan-form");
   const targetInput = document.getElementById("target");
   const output = document.getElementById("scan-output");
-  const TARGET_MAX_HEIGHT = 74;
+  const TARGET_MAX_HEIGHT = 110;
 
   function targetLines() {
     return targetInput.value.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
   }
 
-  // Una línea mantiene el alto original; con varias crece hasta tres líneas y el resto hace scroll.
+  // Una línea mantiene el alto original; con varias crece hasta cinco líneas y el resto hace scroll.
   function resizeTargetInput() {
     targetInput.style.height = "38px";
     // scrollHeight no incluye el borde de 1 px de cada lado.
