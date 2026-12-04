@@ -106,6 +106,48 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Un CIDR debe conservar la máscara; un host con path sí puede perderla. */
+function isCidr(value: string): boolean {
+  return /^(?:\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/.test(value)
+    || /^[0-9a-f:]+\/\d{1,3}$/i.test(value);
+}
+
+/** Hostname del objetivo; si es una URL completa extrae el host. */
+function targetHost(target: string): string {
+  if (/^https?:\/\//i.test(target)) {
+    try {
+      return new URL(target).hostname.toLowerCase();
+    } catch {
+      return target;
+    }
+  }
+  if (isCidr(target)) return target.toLowerCase();
+  return target.replace(/\/.*$/, "").toLowerCase();
+}
+
+/** URL del objetivo; si solo es un host/dominio le antepone https://. */
+function targetUrl(target: string): string {
+  if (/^https?:\/\//i.test(target)) return target;
+  return `https://${targetHost(target)}`;
+}
+
+/** Módulos que crawlean o consultan una URL completa, con su path y query. */
+const urlTargetModules = new Set(["analyticsrelationships", "katana"]);
+
+/** Módulos que conservan el target tal cual porque ya lo normalizan por dentro. */
+const rawTargetModules = new Set(["burningbase", "gowitness", "alterx"]);
+
+/**
+ * Adapta el objetivo al formato que espera cada módulo. La mayoría de las
+ * herramientas (DNS, WHOIS, nmap, ReconFTW…) solo aceptan un hostname, así que
+ * se les quita el esquema y el path; los crawlers reciben la URL completa.
+ */
+export function moduleTarget(module: string, target: string): string {
+  if (rawTargetModules.has(module)) return target;
+  if (urlTargetModules.has(module)) return targetUrl(target);
+  return targetHost(target);
+}
+
 /** Resume la salida de un comando fallido para mostrarla en el informe. */
 function meaningful(text: string): string {
   const lines = text.replace(/\u001b\[[0-9;]*m/g, "")
@@ -384,14 +426,19 @@ const multiLabelSuffixes = new Set([
 
 /** Extrae el nombre principal del objetivo, sin `www`, subdominios ni TLD. */
 function queryName(target: string): string {
-  const labels = target.toLowerCase().replace(/\.$/, "").split(".").filter(Boolean);
+  let host = target.trim().toLowerCase();
+  if (/^https?:\/\//i.test(host)) {
+    try { host = new URL(host).hostname; } catch { /* usa el valor original */ }
+  }
+  host = host.split(/[/:?#]/)[0] ?? host;
+  const labels = host.replace(/\.$/, "").split(".").filter(Boolean);
   while (labels.length > 1 && labels[0] === "www") labels.shift();
 
   const suffix = labels.slice(-2).join(".");
   const core = labels.length > 2 && multiLabelSuffixes.has(suffix)
     ? labels.slice(0, -2)
     : labels.slice(0, -1);
-  const name = core.at(-1) ?? labels[0] ?? target;
+  const name = core.at(-1) ?? labels[0] ?? host;
   return /^[0-9]+$/.test(name) ? (labels[0] ?? name) : name;
 }
 
@@ -421,14 +468,25 @@ export async function runRipe(target: string): Promise<string[]> {
  * Equivale a: gowitness scan file -f hosts.txt --screenshot-fullpage
  */
 export async function runGowitness(target: string, groupId?: string): Promise<string[]> {
-  const hosts = [...new Set([
-    target,
-    ...(groupId ? getHostsByGroup(groupId) : []),
-  ])]
-    .map((host) => host.trim().toLowerCase().replace(/^\*\./, ""))
-    .filter((host) => /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host) && !host.includes(".."));
+  const rawTargets = [target, ...(groupId ? getHostsByGroup(groupId) : [])];
+  const urls = new Set<string>();
+  for (const value of rawTargets) {
+    const candidate = value.trim();
+    if (!candidate) continue;
+    if (/^https?:\/\//i.test(candidate)) {
+      try {
+        const url = new URL(candidate);
+        if (url.protocol === "http:" || url.protocol === "https:") urls.add(url.toString());
+      } catch { /* ignora */ }
+      continue;
+    }
+    const host = candidate.toLowerCase().replace(/^\*\./, "");
+    if (/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host) && !host.includes("..")) {
+      urls.add(`https://${host}`);
+    }
+  }
 
-  if (hosts.length === 0) return [];
+  if (urls.size === 0) return [];
 
   Bun.spawnSync({
     cmd: ["mkdir", "-p", screenshotsDir],
@@ -440,7 +498,7 @@ export async function runGowitness(target: string, groupId?: string): Promise<st
   const jsonlPath = `${Bun.env.TMPDIR ?? "/tmp"}/raccoon-gowitness-${crypto.randomUUID()}.jsonl`;
 
   try {
-    await Bun.write(targetsPath, hosts.map((host) => `https://${host}`).join("\n") + "\n");
+    await Bun.write(targetsPath, [...urls].join("\n") + "\n");
 
     await execute(
       [
@@ -500,7 +558,7 @@ export async function runGowitness(target: string, groupId?: string): Promise<st
 /** Busca dominios relacionados a partir del ID de Google Analytics del target. */
 export async function runAnalyticsRelationships(target: string): Promise<string[]> {
   const stdout = await execute(
-    ["analyticsrelationships", "--url", `https://${target}`, "--chain-mode"],
+    ["analyticsrelationships", "--url", targetUrl(target), "--chain-mode"],
     "analyticsrelationships"
   );
 
@@ -1045,7 +1103,12 @@ async function alterxPass(
  * hallazgo nuevo como semilla, hasta que una pasada no aporta subdominios inéditos.
  */
 export async function runAlterx(target: string): Promise<string[]> {
-  const subdomains = getSubdomains(target);
+  const seeds = new Set(getSubdomains(target));
+  const host = targetHost(target);
+  if (host !== target) {
+    for (const value of getSubdomains(host)) seeds.add(value);
+  }
+  const subdomains = [...seeds];
   if (subdomains.length === 0) {
     throw new ScanError(
       "No hay subdominios guardados para este objetivo. Ejecuta primero shuffledns."

@@ -119,6 +119,14 @@ Los servidores dns validos deben almacenarse en sqlite.
   `results` con el `resultType` del módulo y cada entrada de `extra` con su propio tipo dentro de la
   misma fila de `scans`; así `whois` conserva los dominios y añade el registro en `scan_results`
   sin duplicar la ejecución del binario.
+- `moduleTarget(module, target)` en `scan.ts` adapta el objetivo al formato de cada herramienta
+  antes de llamar a `definition.run()`; el informe siempre conserva el target original. Por
+  defecto los módulos reciben el hostname (`targetHost()`), `katana` y `analyticsrelationships`
+  la URL completa (`targetUrl()`) y `burningbase`, `gowitness` y `alterx` el target sin tocar
+  (sus funciones ya distinguen dominio, URL o CIDR). `targetHost()` conserva la máscara de un
+  CIDR para no romper nmap y quita el path solo a hosts y URLs. `classifyResult()` normaliza
+  igualmente el target a hostname para que los hallazgos de un escaneo con URL se sigan
+  clasificando como dominio/subdominio.
 - `cero` extrae dominios de certificados TLS con `cero -d <target>`; la opción `-d` ya
   descarta wildcards, IPs y dominios inválidos.
 - `katana` ejecuta `katana -silent -jc -o <temporal> -kf robotstxt -kf sitemapxml` con el
@@ -152,8 +160,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   y el README incluyen el aviso exacto del modo activo.
 - `gowitness` se ejecuta siempre el último (`lastModules` en backend y `executionOrder()` en el
   frontend), en el bloque **Extras → Screenshots**, separado del resto de módulos. `runGowitness(target, groupId)` recibe el `groupId` desde `runner.ts` y construye los
-  hosts con `getHostsByGroup()` (tipos `domain` y `subdomain` del lanzamiento) más el objetivo,
-  normalizando wildcards y deduplicando. Escribe `https://<host>` en un archivo temporal y lanza
+  hosts con `getHostsByGroup()` (tipos `domain` y `subdomain` del lanzamiento) más el objetivo;
+  conserva las URLs completas (path y query) y normaliza wildcards en los hosts, deduplicando
+  ambos. Escribe las URLs en un archivo temporal y lanza
   `gowitness scan file -f <archivo> --no-http --port 0 --screenshot-fullpage --screenshot-format png
   --screenshot-path data/screenshots --write-jsonl --write-jsonl-file <jsonl> --threads 6
   --timeout 20 --delay 1 --log-scan-errors` sin shell. `--port 0` evita los puertos 80/443

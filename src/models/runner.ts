@@ -1,5 +1,5 @@
 import { completeRun, createRun, markRunModule, saveScan } from "./db";
-import { scanModules, type ModuleOptions } from "./scan";
+import { moduleTarget, scanModules, type ModuleOptions } from "./scan";
 
 const active = new Set<string>();
 const cancelled = new Set<string>();
@@ -42,7 +42,9 @@ export function startScan(
 
         // Un módulo que falla se anota y se guarda, pero no impide continuar la cola.
         try {
-          const output = await definition.run(target, id, options[module]);
+          // El informe conserva el target original (host o URL); cada módulo
+          // recibe el formato que entiende su herramienta.
+          const output = await definition.run(moduleTarget(module, target), id, options[module]);
           if (cancelled.has(id)) return;
           const findings = Array.isArray(output) ? output : output.results;
           const extra = Array.isArray(output) ? undefined : output.extra;

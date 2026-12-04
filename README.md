@@ -414,8 +414,8 @@ y cada JSON aparece en un bloque plegable con su contenido formateado y un enlac
 - [Repositorio](https://github.com/sensepost/gowitness)
 
 Se ejecuta siempre al final, después de todos los módulos de reconocimiento. Recoge el objetivo
-y todos los dominios/subdominios guardados para ese lanzamiento, y entra con Chrome headless a
-cada uno para intentar una captura **full-page**:
+(si es una URL completa conserva su path y query) y todos los dominios/subdominios guardados para
+ese lanzamiento, y entra con Chrome headless a cada uno para intentar una captura **full-page**:
 
 ```sh
 gowitness scan file -f hosts.txt --no-http --port 0 --screenshot-fullpage \
@@ -505,6 +505,13 @@ lanza como un lanzamiento independiente con los mismos módulos marcados, exacta
 se enviaran uno a uno: tienen su propio `groupId`, su propia entrada en `/resultados` y se pueden
 borrar por separado. Los objetivos repetidos se ignoran. Al enviar varios, la app abre
 `/resultados?scan=<primer grupo>` para seguir el estado de todos desde la lista.
+
+El informe conserva el objetivo tal como se escribió, pero cada módulo recibe el formato que
+entiende su herramienta: DNS, WHOIS, `dig`, `nmap`, `gau`, ReconFTW y el resto de enumeradores
+reciben solo el hostname; `katana` y `analyticsrelationships` reciben la URL completa con su path
+y query; `burningbase` y `gowitness` conservan la URL original para escanear o capturar esa ruta.
+Así una misma lista puede mezclar `https://app.example.com/login` con `example.com` sin que las
+herramientas que no aceptan URLs fallen.
 
 El escaneo se ejecuta en segundo plano: al lanzarlo se crea su informe en `scan_runs` con estado
 `running`, que aparece sombreado y con la etiqueta **En curso** en `/resultados` (se actualiza
