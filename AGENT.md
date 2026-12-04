@@ -194,8 +194,9 @@ Los servidores dns validos deben almacenarse en sqlite.
   `service` = `-sV -sC --open`, `full` = `-sV -sC -O -p-`, `custom` = []), defaults
   (`service`, `-T4`, sin puertos), allowlist de banderas, `parseNmapOptions()`,
   `buildNmapArgs()`, `nmapCommandLine()` y un parser propio de XML sin dependencias nuevas.
-  `parseTarget()` acepta hosts, IP, CIDR y rangos (hasta 500 caracteres, sin caracteres de
-  shell); `parseTargets()` separa por comas y valida cada objetivo antes de lanzar los informes.
+  `parseTarget()` acepta hosts, IP, CIDR, rangos y URLs `http(s)` completas (path/query/fragment,
+  normalizadas con `new URL()`); `parseTargets()` separa por comas y valida cada objetivo antes de
+  lanzar los informes.
   `runNmap()` construye
   `nmap <flags> -oX - -oN <tmp>/nmap.nmap <target>`, usa `Bun.spawn` con array y `PATH` ampliado,
   aplica el timeout general matando el proceso y el de host como `--host-timeout`, y devuelve JSONL

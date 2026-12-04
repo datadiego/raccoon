@@ -353,9 +353,9 @@ pueden tardar horas o repetir trabajo ya hecho.
 
 - [Repositorio de referencia de las opciones](https://github.com/nmap-atlas/nmap-atlas)
 
-Acepta como objetivo nombres de host, IP, CIDR y rangos. Los objetivos separados por comas se
-lanzan como informes independientes, también cuando nmap está marcado. Los perfiles son los mismos
-de nmap-atlas:
+Acepta como objetivo nombres de host, IP, CIDR, rangos y URLs completas (`https://...`), útiles
+para módulos como burningbase. Los objetivos separados por comas se lanzan como informes
+independientes, también cuando nmap está marcado. Los perfiles son los mismos de nmap-atlas:
 
 | Perfil | Banderas |
 | --- | --- |
