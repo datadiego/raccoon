@@ -233,6 +233,16 @@ export type Scan = {
 /** Módulos que aportaron cada resultado, indexados por tipo y valor. */
 export type ResultSources = Record<ResultType, Record<string, string[]>>;
 
+/** Resumen ligero de lo que aportó un módulo, sin los valores completos. */
+export type ModuleSummary = {
+  module: string;
+  status: "pending" | "running" | "done" | "error";
+  counts: Partial<Record<ResultType, number>>;
+  total: number;
+  error: string;
+  duration_ms: number;
+};
+
 /** Un escaneo completo: todos los módulos lanzados juntos con su informe total. */
 export type ScanGroup = {
   id: string;
@@ -243,6 +253,7 @@ export type ScanGroup = {
   current_module: string;
   error: string;
   modules: string[];
+  module_summary: ModuleSummary[];
   results: GroupedResults;
   sources: ResultSources;
 };
@@ -259,6 +270,17 @@ function emptyResultSources(): ResultSources {
     domain: {}, subdomain: {}, url: {}, reversewhois: {}, ripe: {}, screenshot: {},
     nmap: {}, firebase: {}, ip: {}, asn: {}, iprange: {}, whois: {},
   };
+}
+
+function moduleSummaries(modules: string[]): Map<string, ModuleSummary> {
+  return new Map(modules.map((module) => [module, {
+    module,
+    status: "pending",
+    counts: {},
+    total: 0,
+    error: "",
+    duration_ms: 0,
+  }]));
 }
 
 type ScanRow = Omit<Scan, "results">;
@@ -466,6 +488,7 @@ export function getScanGroups(): ScanGroup[] {
   const groups = new Map<string, ScanGroup>();
   const fromRun = new Set<string>();
   const seen = new Map<string, Record<ResultType, Set<string>>>();
+  const summaries = new Map<string, Map<string, ModuleSummary>>();
 
   // Los lanzamientos en curso ya tienen fila propia, aunque no haya terminado ningún módulo.
   for (const run of selectRuns.all() as RunRow[]) {
@@ -479,11 +502,13 @@ export function getScanGroups(): ScanGroup[] {
       current_module: data.current_module,
       error: data.error,
       modules: [...data.modules],
+      module_summary: [],
       results: {
         domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
       },
       sources: emptyResultSources(),
     });
+    summaries.set(data.id, moduleSummaries(data.modules));
     fromRun.add(data.id);
   }
 
@@ -501,12 +526,38 @@ export function getScanGroups(): ScanGroup[] {
         current_module: "",
         error: "",
         modules: [],
+        module_summary: [],
         results: {
           domain: [], subdomain: [], url: [], reversewhois: [], ripe: [], screenshot: [], nmap: [], firebase: [], ip: [], asn: [], iprange: [], whois: [],
         },
         sources: emptyResultSources(),
       };
       groups.set(id, group);
+    }
+
+    let moduleMap = summaries.get(id);
+    if (!moduleMap) {
+      moduleMap = new Map();
+      summaries.set(id, moduleMap);
+    }
+    let summary = moduleMap.get(row.module);
+    if (!summary) {
+      summary = {
+        module: row.module,
+        status: "done",
+        counts: {},
+        total: 0,
+        error: "",
+        duration_ms: 0,
+      };
+      moduleMap.set(row.module, summary);
+    }
+    summary.duration_ms = row.duration_ms || 0;
+    if (row.error) {
+      summary.status = "error";
+      summary.error = row.error;
+    } else if (summary.status === "pending" || summary.status === "running") {
+      summary.status = "done";
     }
 
     if (!fromRun.has(id)) group.duration_ms += row.duration_ms || 0;
@@ -541,7 +592,10 @@ export function getScanGroups(): ScanGroup[] {
     }
     const results = resultsByScan.get(row.id) ?? emptyGroupedResults();
     for (const type of ["domain", "subdomain", "url", "reversewhois", "ripe", "screenshot", "nmap", "firebase", "ip", "asn", "iprange", "whois"] as ResultType[]) {
-      for (const value of results[type]) {
+      const values = results[type];
+      summary.counts[type] = values.length;
+      summary.total += values.length;
+      for (const value of values) {
         const modules = group.sources[type][value] ?? (group.sources[type][value] = []);
         if (!modules.includes(row.module)) modules.push(row.module);
         if (types[type].has(value)) continue;
@@ -549,6 +603,26 @@ export function getScanGroups(): ScanGroup[] {
         group.results[type].push(value);
       }
     }
+  }
+
+  for (const [id, group] of groups) {
+    const moduleMap = summaries.get(id);
+    if (!moduleMap) {
+      group.module_summary = [];
+      continue;
+    }
+
+    // Módulos que aún no tienen fila en scans: reflejan el estado del lanzamiento.
+    for (const [module, summary] of moduleMap) {
+      if (summary.total > 0 || summary.status === "error" || summary.status === "done") continue;
+      summary.status = group.status === "running" && group.current_module === module
+        ? "running"
+        : "pending";
+    }
+
+    group.module_summary = group.modules
+      .map((module) => moduleMap.get(module))
+      .filter((summary): summary is ModuleSummary => Boolean(summary));
   }
 
   return [...groups.values()].reverse();

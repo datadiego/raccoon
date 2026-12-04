@@ -290,9 +290,11 @@ Los servidores dns validos deben almacenarse en sqlite.
   `http(s)` y devuelve `url` sin bajarlas a minúsculas; `saveScan` solo normaliza a minúsculas
   dominios/subdominios para no romper rutas ni parámetros sensibles a mayúsculas.
 - `/resultados` lista un único informe por lanzamiento con target y hora y muestra
-  `Tiempo total`, la línea de recuentos (`N dominios · M subdominios`, sin rótulo) y bloques
+  `Tiempo total`, la línea de recuentos (`N dominios · M subdominios`, sin rótulo), un resumen
+  compacto por módulo (`module_summary`: chips con estado y recuentos por tipo, por ejemplo
+  `subfinder 12 subdominios`, `nmap 3 registros`, errores o módulos sin resultados) y bloques
   **Dominios** / **Subdominios** / **URLs (N)** con los valores únicos de todos los
-  módulos. La línea de recuentos no cambia; el número de URLs aparece en el título del bloque.
+  módulos dentro del detalle. La línea de recuentos no cambia; el número de URLs aparece en el título del bloque.
   Al hacer clic en un informe terminado se abre su vista detalle en `/resultados/<id>`.
 - `scans.duration_ms` guarda lo que tardó cada módulo: `scan.ts` mide con `performance.now()`
   alrededor de `definition.run()` y `saveScan(..., durationMs)` lo persiste. `getScanGroups()`

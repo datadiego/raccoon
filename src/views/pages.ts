@@ -376,9 +376,23 @@ const styles = `
     padding: 12px 14px; cursor: pointer; font-size: 13px; color: var(--text);
     border-radius: 9px;
   }
-  .result-item summary span { flex: 1; min-width: 0; }
+  .result-item summary .summary-text { flex: 1; min-width: 0; }
+  .summary-label { display: block; }
   .result-item summary:hover { background: var(--surface-2); }
   #clear-results { margin-left: auto; }
+  .module-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .module-chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px;
+    border-radius: 999px; font-size: 11px; line-height: 1.3;
+    color: var(--text-soft); background: var(--surface-2); border: 1px solid var(--border-soft);
+  }
+  .module-chip strong { color: var(--text); font-weight: 500; }
+  .module-chip .chip-count { color: var(--accent); font-family: 'DM Mono', monospace; font-size: 10px; }
+  .module-chip.done .chip-count { color: var(--green); }
+  .module-chip.error { color: var(--red); border-color: rgba(251, 73, 52, .3); background: rgba(251, 73, 52, .06); }
+  .module-chip.error .chip-count { color: var(--red); }
+  .module-chip.running { color: var(--speed-slow); border-color: rgba(250, 189, 47, .3); background: rgba(250, 189, 47, .06); }
+  .module-chip.pending { opacity: .65; }
   .result-body { padding: 0 14px 14px; }
   .report-duration { margin: 0; font-size: 12px; color: var(--text-soft); }
   .report-total { margin: 6px 0 0; font-size: 12px; color: var(--accent); }
@@ -2225,6 +2239,89 @@ function resultadosScript(): string {
     return minutes + " min " + Math.round(seconds % 60) + " s";
   }
 
+  const resultTypeNames = {
+    domain: "dominios", subdomain: "subdominios", ip: "IP", asn: "ASN",
+    iprange: "rangos IP", whois: "WHOIS", url: "URLs", reversewhois: "Reverse Whois",
+    ripe: "RIPE", screenshot: "capturas", firebase: "hallazgos Firebase", nmap: "hallazgos nmap",
+  };
+  const moduleNames = {
+    shuffledns: "shuffledns", subfinder: "subfinder", assetfinder: "assetfinder",
+    sublist3r: "Sublist3r", alterx: "alterx + dnsx", crtsh: "crt.sh + httpx", ctfr: "ctfr",
+    analyticsrelationships: "analyticsrelationships", dig: "dig", digip: "IP", asn: "ASN",
+    radb: "Rangos RADB", ipranges: "Rangos WHOIS", whois: "whois", cero: "cero",
+    katana: "katana", gau: "gau", reconftw: "ReconFTW · Subdominios",
+    reconftw_passive: "ReconFTW · Pasivo", reconftw_web: "ReconFTW · Web",
+    reconftw_full: "ReconFTW · Completo", nmap: "nmap", burningbase: "burningbase",
+    gowitness: "gowitness",
+  };
+
+  function moduleLabel(module) {
+    return moduleNames[module] || module;
+  }
+
+  function shortList(values, max) {
+    return values.length > max
+      ? values.slice(0, max).join(", ") + " +" + (values.length - max)
+      : values.join(", ");
+  }
+
+  function addModuleChips(container, scan) {
+    const modules = scan.module_summary || [];
+    if (!modules.length) return;
+
+    for (const module of modules) {
+      if (module.status === "pending") continue;
+      const chip = document.createElement("span");
+      chip.className = "module-chip " + module.status;
+      if (module.error) chip.title = module.error;
+      const name = document.createElement("strong");
+      name.textContent = moduleLabel(module.module);
+      const count = document.createElement("span");
+      count.className = "chip-count";
+      if (module.status === "error") {
+        count.textContent = "error";
+      } else if (module.status === "running") {
+        count.textContent = "en curso";
+      } else {
+        const counts = [];
+        for (const [type, label] of Object.entries(resultTypeNames)) {
+          const value = module.counts?.[type] || 0;
+          if (value) counts.push(value + " " + label);
+        }
+        count.textContent = counts.length ? counts.join(" · ") : "0";
+      }
+      chip.append(name, count);
+      container.append(chip);
+    }
+
+    const pending = modules.filter((module) => module.status === "pending");
+    if (pending.length) {
+      const chip = document.createElement("span");
+      chip.className = "module-chip pending";
+      const name = document.createElement("strong");
+      name.textContent = "Pendientes";
+      const count = document.createElement("span");
+      count.className = "chip-count";
+      count.textContent = pending.length + " módulos";
+      chip.append(name, count);
+      container.append(chip);
+    }
+
+    const empty = modules.filter((module) =>
+      module.status === "done" && !module.error && !module.total);
+    if (empty.length) {
+      const chip = document.createElement("span");
+      chip.className = "module-chip pending";
+      const name = document.createElement("strong");
+      name.textContent = "Sin resultados";
+      const count = document.createElement("span");
+      count.className = "chip-count";
+      count.textContent = shortList(empty.map((module) => moduleLabel(module.module)), 6);
+      chip.append(name, count);
+      container.append(chip);
+    }
+  }
+
   function showEmpty() {
     const empty = document.createElement("li");
     empty.className = "empty";
@@ -2247,7 +2344,11 @@ function resultadosScript(): string {
     item.addEventListener("toggle", () => openState.set(scan.id, item.open));
 
     const summary = document.createElement("summary");
+    const summaryText = document.createElement("div");
+    summaryText.className = "summary-text";
+
     const label = document.createElement("span");
+    label.className = "summary-label";
     label.textContent = scan.target + " — " + scan.created_at;
     if (running || scan.status === "error") {
       const badge = document.createElement("span");
@@ -2257,7 +2358,14 @@ function resultadosScript(): string {
         : "Error";
       label.prepend(badge);
     }
-    summary.append(label);
+    summaryText.append(label);
+
+    // Resumen visible antes de abrir el informe completo: qué aportó cada módulo.
+    const chips = document.createElement("div");
+    chips.className = "module-summary";
+    addModuleChips(chips, scan);
+    if (chips.children.length) summaryText.append(chips);
+    summary.append(summaryText);
 
     // En curso vuelve a /scan con la salida parcial; terminado abre su vista detalle.
     summary.addEventListener("click", (event) => {

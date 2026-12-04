@@ -109,8 +109,9 @@ crea el usuario inicial (también se puede ejecutar con `bun run db:init`).
   activan marcando el módulo `gowitness`, que ya está en su propia sección **Extras**.
 - `GET /api/scan-runs/:id`: estado del lanzamiento (`running`/`done`/`error`, módulo actual) y
   resultados parciales.
-- `GET /api/scans`: devuelve los informes guardados, con su estado, resultados y el mapa
-  `sources` que indica qué módulos aportaron cada valor.
+- `GET /api/scans`: devuelve los informes guardados, con su estado, resultados, el mapa
+  `sources` que indica qué módulos aportaron cada valor y `module_summary` con los recuentos por
+  módulo (estado, errores y cantidad de cada tipo de resultado) para el resumen de `/resultados`.
 - `GET /api/scans/:id`: devuelve un informe y los resultados de cada herramienta, en orden
   de ejecución, también con `sources`.
 - `GET /success.mp3`: aviso sonoro que suena al terminar un escaneo.
@@ -491,6 +492,13 @@ anteriores a esta medición muestran el tiempo como `desconocido`. Los módulos 
 lanzamiento comparten `groupId`, por
 eso se muestran agrupados y **Borrar** elimina el informe completo. El panel tiene además
 **Borrar todos**.
+
+Bajo el target de cada informe, antes de abrir el informe completo, aparece un resumen compacto
+por módulo: una etiqueta por herramienta con sus recuentos (`subfinder 12 subdominios`,
+`nmap 3 registros`, `reconftw 8 subdominios · 4 URLs`), el módulo en curso o pendiente cuando el
+lanzamiento sigue activo, y un aviso de error o de módulos sin resultados. Estos recuentos salen
+de `module_summary`, que `getScanGroups()` calcula por fila de `scans` sin leer los valores
+completos.
 
 En el campo **Objetivo** se pueden separar varios dominios con comas. Cada uno se valida y se
 lanza como un lanzamiento independiente con los mismos módulos marcados, exactamente igual que si
